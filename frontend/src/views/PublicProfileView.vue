@@ -426,19 +426,6 @@ function selectTab(id) {
   activeTab.value = id
 }
 
-function openMatch(matchId) {
-  if (!matchId || !activeAccount.value) return
-  const p = String(activeAccount.value.platform || '').toLowerCase()
-  if (p === 'valorant') openMatchGame.value = 'valorant'
-  else if (p === 'faceit') openMatchGame.value = 'faceit'
-  else if (p === 'opendota' || p === 'dota2') openMatchGame.value = 'dota2'
-  else if (p === 'deadlock') {
-    openMatchGame.value = 'deadlock'
-    openMatchId.value = matchId
-  }
-  else return
-  openMatchId.value = matchId
-}
 
 function closeMatch() {
   openMatchId.value = null

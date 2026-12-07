@@ -44,7 +44,8 @@ export const useAuthStore = defineStore('auth', () => {
   async function logout() {
     try {
       await api.post('auth/logout/')
-    } catch (_) {
+    } catch {
+      // local logout is still sufficient when the API is unavailable
     }
     clearLocal()
   }

@@ -12,7 +12,7 @@ from .views import (
 
 router = DefaultRouter()
 router.register("lfg-posts", LFGPostViewSet, basename="lfgpost")
-router.register("lfg-responses", LFGResponseViewSet, basename="lfgresponses")
+router.register("lfg-responses", LFGResponseViewSet, basename="lfgresponse")
 router.register("lfg-chat", LFGChatMessageViewSet, basename="lfgchat")
 
 urlpatterns = router.urls + [

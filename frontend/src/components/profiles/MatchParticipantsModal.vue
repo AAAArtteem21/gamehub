@@ -128,7 +128,7 @@ async function load() {
       winning_team: res.data.winning_team,
     }
     activeRound.value = 0
-  } catch (e) {
+  } catch {
     participants.value = []
   } finally {
     loading.value = false

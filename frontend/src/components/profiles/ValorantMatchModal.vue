@@ -35,7 +35,7 @@ async function load() {
     const res = await api.get(`match-participants/valorant/${props.matchId}/`)
     data.value = res.data
     activeRound.value = 0
-  } catch (e) {
+  } catch {
     data.value = null
   } finally {
     loading.value = false

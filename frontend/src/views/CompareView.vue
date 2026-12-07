@@ -18,22 +18,6 @@ const baseParams = computed(() => {
   return p
 })
 
-/** Строки детализации: показываем, если хоть у одной стороны есть значение */
-const DETAIL_ROWS = [
-  { key: 'elo', label: 'ELO', faceit: true },
-  { key: 'level', label: 'Faceit Level', faceit: true },
-  { key: 'skill_rating', label: 'Rating / MMR' },
-  { key: 'kd', label: 'K/D', faceit: true },
-  { key: 'adr', label: 'ADR', faceit: true },
-  { key: 'avg_kills', label: 'Ср. килы (20)', faceit: true },
-  { key: 'avg_kd_recent', label: 'K/D (20)', faceit: true },
-  { key: 'hs_percent', label: 'HS %', faceit: true },
-  { key: 'avg_kda', label: 'Ср. KDA' },
-  { key: 'rr', label: 'RR', valorant: true },
-  { key: 'main_agent', label: 'Мейн', valorant: true },
-  { key: 'win_streak', label: 'Серия побед' },
-]
-
 function cell(stats, key) {
   if (!stats) return null
   if (key === 'skill_rating') {

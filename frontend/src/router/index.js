@@ -50,7 +50,8 @@ router.beforeEach(async (to) => {
   if (authStore.token && !authStore.user) {
     try {
       await authStore.fetchMe()
-    } catch (_) {
+    } catch {
+      // Authentication is optional until a protected route is opened
     }
   }
 

@@ -31,7 +31,7 @@ async function handleRespond() {
   try {
     const ok = await props.onRespond(props.post.id)
     state.value = ok === false ? 'idle' : 'done'
-  } catch (e) {
+  } catch {
     state.value = 'error'
     setTimeout(() => { state.value = 'idle' }, 2000)
   }

@@ -11,7 +11,7 @@ async function loadThreads() {
   try {
     const res = await api.get('lfg-chat-threads/')
     threads.value = res.data
-  } catch (e) {
+  } catch {
     threads.value = []
   }
 }

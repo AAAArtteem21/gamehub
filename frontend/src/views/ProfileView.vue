@@ -303,7 +303,7 @@ async function loadAccounts() {
     if (!activeStatsTab.value && statsAccounts.value.length) {
       activeStatsTab.value = statsAccounts.value[0].id
     }
-  } catch (e) {
+  } catch {
     error.value = 'Не удалось загрузить аккаунты'
   } finally {
     loading.value = false
@@ -350,7 +350,7 @@ async function handleSync(id) {
         next.delete(id)
         syncingIds.value = next
       }
-    } catch (e) {
+    } catch {
       clearInterval(poll)
       const next = new Set(syncingIds.value)
       next.delete(id)

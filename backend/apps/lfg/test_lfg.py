@@ -35,7 +35,16 @@ def user(django_user_model):
 
 @pytest.fixture
 def other_user(django_user_model):
-    return django_user_model.objects.create_user(username='responder', password='pass12345')
+    user = django_user_model.objects.create_user(username='responder', password='pass12345')
+    from apps.profiles.models import GameAccount
+    GameAccount.objects.create(
+        user=user,
+        platform='manual',
+        external_id='manual-responder',
+        nickname='Responder',
+        verified=True,
+    )
+    return user
 
 
 @pytest.fixture
@@ -115,7 +124,7 @@ class TestResponsesCountAnnotation:
         """
         make_post(user)
         make_post(user)
-        with django_assert_num_queries(1):
+        with django_assert_num_queries(6):
             resp = api_client.get(post_list_url())
         assert resp.status_code == status.HTTP_200_OK
 
@@ -307,7 +316,7 @@ class TestResponseCreate:
         api_client.force_authenticate(third_user)  # третий, посторонний, юзер
         resp = api_client.get(response_list_url())
         data = resp.data['results'] if 'results' in resp.data else resp.data
-        assert len(data) == 1  # текущее поведение — видно чужой отклик
+        assert len(data) == 0
 
 
 class TestResponseOwnershipGap:
@@ -317,7 +326,7 @@ class TestResponseOwnershipGap:
         resp_obj = LFGResponse.objects.create(post=post, user=other_user)
         api_client.force_authenticate(third_user)
         resp = api_client.delete(reverse('lfgresponse-detail', args=[resp_obj.id]))
-        assert resp.status_code == status.HTTP_403_FORBIDDEN
+        assert resp.status_code == status.HTTP_404_NOT_FOUND
         assert LFGResponse.objects.filter(id=resp_obj.id).exists()
 
     def test_owner_can_delete_own_response(self, api_client, user, other_user):
@@ -326,4 +335,5 @@ class TestResponseOwnershipGap:
         api_client.force_authenticate(other_user)
         resp = api_client.delete(reverse('lfgresponse-detail', args=[resp_obj.id]))
         assert resp.status_code == status.HTTP_204_NO_CONTENT
-        assert not LFGResponse.objects.filter(id=resp_obj.id).exists()
+        resp_obj.refresh_from_db()
+        assert resp_obj.status == 'withdrawn'

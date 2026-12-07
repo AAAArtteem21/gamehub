@@ -33,7 +33,7 @@ export const useChatStore = defineStore('chat', () => {
           lastSeenTimestamps.value[thread.post_id] = thread.last_message_at
         }
       }
-    } catch (e) { /* тихо игнорируем сетевые сбои polling */ }
+    } catch { /* тихо игнорируем сетевые сбои polling */ }
   }
 
   function markAsRead(postId, timestamp) {

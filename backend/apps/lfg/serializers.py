@@ -148,7 +148,10 @@ class LFGPostSerializer(serializers.ModelSerializer):
         return profile.avatar_url if profile else None
 
     def get_responses_count(self, obj):
-        return getattr(obj, "accepted_count_annotated", None) or obj.accepted_count
+        annotated = getattr(obj, "responses_count_annotated", None)
+        if annotated is not None:
+            return annotated
+        return obj.responses.count()
 
     def get_accepted_count(self, obj):
         return getattr(obj, "accepted_count_annotated", None) or obj.accepted_count
@@ -181,12 +184,14 @@ class LFGPostSerializer(serializers.ModelSerializer):
 
     def validate_game(self, value):
         value = value.strip()
+        if len(value) < 2:
+            raise serializers.ValidationError("Название игры должно быть не короче 2 символов")
         validate_no_profanity(value)
         return value
 
     def validate_description(self, value):
-        if len(value) > 500:
-            raise serializers.ValidationError("Макс 500 символов")
+        if len(value) > 300:
+            raise serializers.ValidationError("Макс 300 символов")
         validate_no_profanity(value)
         return value
 
