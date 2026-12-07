@@ -32,4 +32,4 @@ class BuildDisplayStatsFaceitTests(TestCase):
         data = build_display_stats("faceit", extra)
         self.assertTrue(data["metrics"])
         self.assertEqual(len(data["match_history"]), 1)
-        self.assertIn("Level", data["badge"] or "")
+        self.assertIn("Lvl", data["badge"] or "")

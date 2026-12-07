@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { GAMES, getGameColor, getGameInitials } from '../../constants/games'
 
-const props = defineProps({ modelValue: String })
+defineProps({ modelValue: String })
 const emit = defineEmits(['update:modelValue'])
 
 const isOpen = ref(false)

@@ -2,7 +2,7 @@
 <script setup>
 import { getGameColor, getGenre } from '../../constants/games'
 
-const props = defineProps({ game: String, size: { type: Number, default: 44 } })
+defineProps({ game: String, size: { type: Number, default: 44 } })
 </script>
 
 <template>

@@ -1,6 +1,6 @@
 <script setup>
 import DotaStatsCard from './DotaStatsCard.vue'
-const props = defineProps({ account: Object })
+defineProps({ account: Object })
 const emit = defineEmits(['sync', 'remove'])
 const platformLabels = { steam: 'Steam', faceit: 'Faceit', opendota: 'OpenDota', manual: 'Ручной' }
 </script>

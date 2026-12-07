@@ -46,7 +46,7 @@ async function loadPosts() {
     const res = await lfgApi.list(params)
     posts.value = res.data.results || res.data
     nextPageUrl.value = res.data.next || null
-  } catch (e) {
+  } catch {
     error.value = 'Не удалось загрузить заявки. Проверь подключение к серверу.'
   } finally {
     loading.value = false
@@ -73,8 +73,8 @@ async function loadMore() {
     const res = await lfgApi.listByUrl(nextPageUrl.value)
     posts.value.push(...(res.data.results || []))
     nextPageUrl.value = res.data.next || null
-  } catch (e) {
-    /* */
+  } catch {
+    // Keep the existing page and allow retrying pagination
   } finally {
     loadingMore.value = false
   }

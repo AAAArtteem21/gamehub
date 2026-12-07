@@ -1778,7 +1778,15 @@ def get_account_summary(account):
 
 def build_display_stats(platform, extra_stats):
     if not extra_stats:
-        return None
+        return {
+            "game_label": platform or "Неизвестная игра",
+            "metrics": [],
+            "badge": None,
+            "tags": [],
+            "list_title": "",
+            "list": [],
+            "match_history": [],
+        }
 
     if platform == "opendota":
         return {
@@ -2159,3 +2167,12 @@ def build_display_stats(platform, extra_stats):
             ],
             "match_history": [],
         }
+    return {
+        "game_label": platform or "Неизвестная игра",
+        "metrics": [],
+        "badge": None,
+        "tags": [],
+        "list_title": "",
+        "list": [],
+        "match_history": [],
+    }

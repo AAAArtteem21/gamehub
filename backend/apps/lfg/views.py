@@ -29,9 +29,7 @@ class LFGPostViewSet(viewsets.ModelViewSet):
                 pending_count_annotated=Count(
                     "responses", filter=Q(responses__status="pending")
                 ),
-                responses_count_annotated=Count(
-                    "responses", filter=Q(responses__status="accepted")
-                ),
+                responses_count_annotated=Count("responses"),
             )
             .order_by("-created_at")
         )

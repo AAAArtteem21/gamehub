@@ -1,4 +1,4 @@
-import { ref, watch } from 'vue'
+import { ref } from 'vue'
 
 const THEMES = [
     { id: 'crimson', label: 'Crimson', hint: 'Чёрный / красный' },
