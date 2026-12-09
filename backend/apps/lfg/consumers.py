@@ -52,7 +52,7 @@ class LFGChatConsumer(AsyncWebsocketConsumer):
             post = LFGPost.objects.get(id=self.post_id)
         except LFGPost.DoesNotExist:
             return False
-        return post.author_id == user.id or post.responses.filter(user=user).exists()
+        return post.author_id == user.id or post.responses.filter(user=user, status="accepted").exists()
 
     @database_sync_to_async
     def save_message(self, user, text):
