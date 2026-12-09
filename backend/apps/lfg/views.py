@@ -1,5 +1,6 @@
 from django.utils import timezone
 from datetime import timedelta
+from django.db import transaction
 from django.db.models import Count, Q
 from django.utils.decorators import method_decorator
 from django_ratelimit.decorators import ratelimit
@@ -144,47 +145,63 @@ class LFGResponseViewSet(viewsets.ModelViewSet):
             return Response(status=status.HTTP_204_NO_CONTENT)
         return Response({"detail": "Нет прав"}, status=403)
 
-    @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
+    @action(detail=True, methods=["post"])
     def accept(self, request, pk=None):
-        resp = self.get_object()
-        post = resp.post
-        if post.author_id != request.user.id:
-            return Response({"detail": "Только автор"}, status=403)
-        if resp.status != "pending":
-            return Response({"detail": "Заявка уже обработана"}, status=400)
-        if post.status == "closed":
-            return Response({"detail": "Пост закрыт"}, status=400)
+        with transaction.atomic():
+            try:
+                resp = (
+                    LFGResponse.objects.select_for_update()
+                    .select_related("post")
+                    .get(pk=pk)
+                )
+            except LFGResponse.DoesNotExist:
+                return Response({"detail": "Заявка не найдена"}, status=404)
+            post = LFGPost.objects.select_for_update().get(pk=resp.post_id)
 
-        resp.status = "accepted"
-        resp.decided_at = timezone.now()
-        resp.save(update_fields=["status", "decided_at"])
+            if post.author_id != request.user.id:
+                return Response({"detail": "Только автор"}, status=403)
 
-        ContactReveal.objects.update_or_create(
-            user=resp.user,
-            post=post,
-            defaults={
-                "contact": post.contact,
-                "expires_at": timezone.now() + timedelta(hours=24),
-            },
-        )
+            if resp.status != "pending":
+                return Response({"detail": "Заявка уже обработана"}, status=400)
 
-        post.refresh_slots_status()
+            accepted = post.responses.filter(status="accepted").count()
 
-        try:
-            from apps.users.services import notify
-            notify(
-                resp.user,
-                kind="lfg_accepted",
-                title="Заявка принята",
-                body=f"Тебя взяли в «{post.game}» · {post.datetime:%d.%m %H:%M}",
-                link=f"/lfg/{post.id}",
+            if post.status == "closed" or accepted >= post.slots_needed:
+                if post.status == "open":
+                    post.status = "closed"
+                    post.save(update_fields=["status"])
+                return Response({"detail": "Все места заняты"}, status=400)
+
+            resp.status = "accepted"
+            resp.decided_at = timezone.now()
+            resp.save(update_fields=["status", "decided_at"])
+
+            ContactReveal.objects.update_or_create(
+                user=resp.user,
+                post=post,
+                defaults={
+                    "contact": post.contact,
+                    "expires_at": timezone.now() + timedelta(hours=24),
+                },
             )
-        except Exception:
-            pass
 
-        return Response(
-            LFGResponseSerializer(resp, context={"request": request}).data
-        )
+            post.refresh_slots_status()
+
+            try:
+                from apps.users.services import notify
+                notify(
+                    resp.user,
+                    kind="lfg_accepted",
+                    title="Заявка принята",
+                    body=f"Тебя взяли в «{post.game}» · {post.datetime:%d.%m %H:%M}",
+                    link=f"/lfg/{post.id}",
+                )
+            except Exception:
+                pass
+
+            return Response(
+                LFGResponseSerializer(resp, context={"request": request}).data
+            )
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
     def reject(self, request, pk=None):
