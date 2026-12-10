@@ -3,6 +3,7 @@ from django.utils import timezone
 from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from django.db import IntegrityError, transaction
 
 from apps.users.display import user_public_name
 from .models import UserPresence, Friendship, FriendRequest, Acquaintance, PlayStatus
@@ -107,11 +108,18 @@ class FriendRequestsView(APIView):
         ser.is_valid(raise_exception=True)
         to_id = ser.validated_data["user_id"]
         msg = (ser.validated_data.get("message") or "").strip()
-        fr = FriendRequest.objects.create(
-            from_user=request.user,
-            to_user_id=to_id,
-            message=msg,
-        )
+        try:
+            with transaction.atomic():
+                fr = FriendRequest.objects.create(
+                    from_user=request.user,
+                    to_user_id=to_id,
+                    message=msg,
+                )
+        except IntegrityError:
+            return Response(
+                {"detail": "Заявка уже отправлена"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         try:
             from apps.users.services import notify
 
