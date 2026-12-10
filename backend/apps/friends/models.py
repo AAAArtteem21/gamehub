@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -123,19 +123,36 @@ class FriendRequest(models.Model):
         ]
 
     def accept(self):
-        if self.status != self.STATUS_PENDING:
-            return False
-        a, b = Friendship.pair(self.from_user_id, self.to_user_id)
-        Friendship.objects.get_or_create(user_low_id=a, user_high_id=b)
-        self.status = self.STATUS_ACCEPTED
-        self.decided_at = timezone.now()
-        self.save(update_fields=["status", "decided_at"])
-        FriendRequest.objects.filter(
-            from_user_id=self.to_user_id,
-            to_user_id=self.from_user_id,
-            status=self.STATUS_PENDING,
-        ).update(status=self.STATUS_CANCELLED, decided_at=timezone.now())
-        return True
+        with transaction.atomic():
+            locked_request = (
+                FriendRequest.objects.select_for_update()
+                .get(pk=self.pk)
+            )
+            if locked_request.status != self.STATUS_PENDING:
+                return False
+            a, b = Friendship.pair(
+                locked_request.from_user_id,
+                locked_request.to_user_id,
+            )
+            Friendship.objects.get_or_create(
+                user_low_id=a,
+                user_high_id=b,
+            )
+            decided_at = timezone.now()
+            locked_request.status = self.STATUS_ACCEPTED
+            locked_request.decided_at = decided_at
+            locked_request.save(update_fields=["status", "decided_at"])
+            FriendRequest.objects.filter(
+                from_user_id=locked_request.to_user_id,
+                to_user_id=locked_request.from_user_id,
+                status=self.STATUS_PENDING,
+            ).update(
+                status=self.STATUS_CANCELLED,
+                decided_at=decided_at,
+            )
+            self.status = locked_request.status
+            self.decided_at = decided_at
+            return True
 
 
 class Acquaintance(models.Model):
