@@ -37,7 +37,8 @@ class MyPresenceView(APIView):
         p.status = ser.validated_data["status"]
         p.note = ser.validated_data.get("note") or ""
         p.game = ser.validated_data.get("game") or ""
-        p.save()
+        p.save(update_fields=["status", "note", "game", "updated_at"])
+        request.user._state.fields_cache["presence"] = p
         return Response(_presence_payload(request.user))
 
 
