@@ -1,18 +1,18 @@
-from datetime import date, timedelta
-from django.db import transaction
-from django.utils import timezone
-import requests
-
-from .models import GameAccount, DailySnapshot
-from .integrations.steam_client import SteamClient
-from .integrations.opendota_client import OpenDotaClient
-from .integrations.faceit_client import FaceitClient
-from datetime import datetime
+import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
-import threading
+from datetime import date, datetime, timedelta
+
+import requests
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
+from .integrations.faceit_client import FaceitClient
+from .integrations.opendota_client import OpenDotaClient
+from .integrations.steam_client import SteamClient
+from .models import DailySnapshot, GameAccount
+
+logger = logging.getLogger(__name__)
 
 DEADLOCK_APPID = 1422450
 
@@ -126,13 +126,15 @@ class ProfileSyncService:
         self.account.save(update_fields=["verified", "last_synced_at"])
 
     def _spawn_background_sync(self, account: GameAccount):
-        """Фоновый синк одного аккаунта — как _run_sync_in_background во views."""
-        def _run():
-            try:
-                ProfileSyncService(account).sync()
-            except Exception:
-                pass
-        threading.Thread(target=_run, daemon=True).start()
+        from .tasks import sync_single_account
+
+        try:
+            sync_single_account.delay(account.pk)
+        except Exception:
+            logger.exception(
+                "Unable to enqueue sync for linked game account %s",
+                account.pk,
+            )
 
     def _auto_link_steam_accounts(self, games):
         """
@@ -212,7 +214,10 @@ class ProfileSyncService:
                 else:
                     cache.set(neg_key, True, timeout=3600)
             except Exception:
-                pass
+                logger.exception(
+                    "Unable to auto-link Faceit account for Steam account %s",
+                    steam_id,
+                )
 
     def _sync_deadlock(self):
         """Deadlock: rank + match-history. account-stats/mate-stats часто 403 без ключа — не роняем синк."""

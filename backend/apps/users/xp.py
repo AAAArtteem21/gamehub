@@ -1,3 +1,5 @@
+from django.db import transaction
+
 from .models import UserProfile
 from .services import notify
 
@@ -23,26 +25,27 @@ def get_or_create_profile(user) -> UserProfile:
 def add_xp(user, amount: int, *, reason: str = ""):
     if not user or amount <= 0:
         return None
-    profile = get_or_create_profile(user)
-    old_level = profile.level or 1
-    profile.xp = (profile.xp or 0) + amount
-    profile.level = _level_from_xp(profile.xp)
-    profile.save(update_fields=["xp", "level", "updated_at"])
+    with transaction.atomic():
+        profile, _ = UserProfile.objects.select_for_update().get_or_create(user=user)
+        old_level = profile.level or 1
+        profile.xp = (profile.xp or 0) + amount
+        profile.level = _level_from_xp(profile.xp)
+        profile.save(update_fields=["xp", "level", "updated_at"])
 
-    if profile.level > old_level:
-        try:
-            notify(
-                user,
-                kind="level_up",
-                title=f"Уровень {profile.level}!",
-                body=f"+{amount} XP · {reason}" if reason else f"Теперь GH {profile.level}",
-                link="/profile",
-            )
-        except Exception:
-            pass
-        if profile.level >= 6 and profile.level % 2 == 0:
-            profile.boost_credits = (profile.boost_credits or 0) + 1
-            profile.save(update_fields=["boost_credits"])
+        if profile.level > old_level:
+            try:
+                notify(
+                    user,
+                    kind="level_up",
+                    title=f"Уровень {profile.level}!",
+                    body=f"+{amount} XP · {reason}" if reason else f"Теперь GH {profile.level}",
+                    link="/profile",
+                )
+            except Exception:
+                pass
+            if profile.level >= 6 and profile.level % 2 == 0:
+                profile.boost_credits = (profile.boost_credits or 0) + 1
+                profile.save(update_fields=["boost_credits"])
 
     return profile
 

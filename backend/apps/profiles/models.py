@@ -34,6 +34,12 @@ class GameAccount(models.Model):
 
     class Meta:
         unique_together = ("platform", "external_id")
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "platform"],
+                name="uniq_gameaccount_user_platform",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.user} — {self.platform}"

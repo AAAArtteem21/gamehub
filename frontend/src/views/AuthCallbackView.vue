@@ -1,18 +1,12 @@
 <script setup>
 import { onMounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 
-const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 
 onMounted(async () => {
-  const token = route.query.token
-  if (token) {
-    authStore.setToken(String(token))
-  }
-
   const back = sessionStorage.getItem('post_login_redirect') || '/'
   sessionStorage.removeItem('post_login_redirect')
 

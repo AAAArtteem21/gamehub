@@ -1,4 +1,5 @@
 from rest_framework.authentication import TokenAuthentication
+from rest_framework.authentication import SessionAuthentication
 
 
 class CookieTokenAuthentication(TokenAuthentication):
@@ -15,4 +16,6 @@ class CookieTokenAuthentication(TokenAuthentication):
         raw = request.COOKIES.get("gh_auth_token")
         if not raw:
             return None
-        return self.authenticate_credentials(raw)
+        user, token = self.authenticate_credentials(raw)
+        SessionAuthentication().enforce_csrf(request)
+        return user, token

@@ -1,6 +1,7 @@
 from collections import defaultdict
 from datetime import timedelta
 
+from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone as dj_timezone
 
@@ -189,23 +190,25 @@ def _after_join(clan, user, membership):
 
 def join_clan_by_invite_code(user, invite_code: str) -> ClanMembership:
     code = (invite_code or "").strip().upper()
-    try:
-        clan = Clan.objects.get(invite_code=code)
-    except Clan.DoesNotExist:
-        raise ValueError("Неверный код приглашения")
+    with transaction.atomic():
+        try:
+            clan = Clan.objects.select_for_update().get(invite_code=code)
+        except Clan.DoesNotExist:
+            raise ValueError("Неверный код приглашения")
 
-    _check_join_allowed(clan, user)
-    membership = ClanMembership.objects.create(clan=clan, user=user, role="member")
+        _check_join_allowed(clan, user)
+        membership = ClanMembership.objects.create(clan=clan, user=user, role="member")
     return _after_join(clan, user, membership)
 
 
 def join_open_clan(user, clan_id: int) -> ClanMembership:
-    try:
-        clan = Clan.objects.get(pk=clan_id)
-    except Clan.DoesNotExist:
-        raise ValueError("Клан не найден")
-    if not clan.is_open:
-        raise ValueError("Клан закрытый — нужен инвайт-код")
-    _check_join_allowed(clan, user)
-    membership = ClanMembership.objects.create(clan=clan, user=user, role="member")
+    with transaction.atomic():
+        try:
+            clan = Clan.objects.select_for_update().get(pk=clan_id)
+        except Clan.DoesNotExist:
+            raise ValueError("Клан не найден")
+        if not clan.is_open:
+            raise ValueError("Клан закрытый — нужен инвайт-код")
+        _check_join_allowed(clan, user)
+        membership = ClanMembership.objects.create(clan=clan, user=user, role="member")
     return _after_join(clan, user, membership)
