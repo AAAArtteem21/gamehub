@@ -9,7 +9,8 @@ from django.contrib.auth import get_user, get_user_model
 from django.db.models import Q
 from django.middleware.csrf import get_token
 from django.conf import settings
-from django.db import connection
+from django.db import connection, transaction
+from django.db.models import F
 
 from .xp import (
     get_or_create_profile,
@@ -26,7 +27,7 @@ from .auth_cookies import set_auth_cookie, clear_auth_cookie
 
 @ensure_csrf_cookie
 def get_csrf_token(request):
-    return JsonResponse({"detail": "CSRF cookie set"})
+    return JsonResponse({"csrfToken": get_token(request)})
 
 
 @ensure_csrf_cookie
@@ -79,9 +80,7 @@ class SteamAuthCompleteView(APIView):
 
         token, _ = Token.objects.get_or_create(user=user)
 
-        response = redirect(
-            f"{settings.FRONTEND_URL}/auth/callback?token={token.key}"
-        )
+        response = redirect(f"{settings.FRONTEND_URL}/auth/callback")
         set_auth_cookie(response, token.key)
         return response
 
@@ -179,19 +178,6 @@ class ReferralClaimView(APIView):
         if not code:
             return Response({"detail": "Укажи код"}, status=status.HTTP_400_BAD_REQUEST)
 
-        me = get_or_create_profile(request.user)
-        if me.referred_by_id:
-            return Response(
-                {"detail": "Реферал уже активирован"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        if me.referral_code and me.referral_code.upper() == code:
-            return Response(
-                {"detail": "Нельзя ввести свой код"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
         inviter_profile = (
             UserProfile.objects.filter(referral_code__iexact=code)
             .select_related("user")
@@ -200,15 +186,45 @@ class ReferralClaimView(APIView):
         if not inviter_profile:
             return Response({"detail": "Код не найден"}, status=status.HTTP_404_NOT_FOUND)
 
-        me.referred_by = inviter_profile.user
-        me.boost_credits = (me.boost_credits or 0) + 1
-        me.save(update_fields=["referred_by", "boost_credits", "updated_at"])
+        with transaction.atomic():
+            inviter_user_id = inviter_profile.user_id
+            profiles = list(
+                UserProfile.objects.select_for_update()
+                .filter(user_id__in=[request.user.id, inviter_user_id])
+                .order_by("user_id")
+            )
+            profiles_by_user = {profile.user_id: profile for profile in profiles}
+            me = profiles_by_user.get(request.user.id)
+            inviter_profile = profiles_by_user.get(inviter_user_id)
 
-        add_xp(request.user, XP_REFERRAL_INVITEE, reason="реферал")
-        add_xp(inviter_profile.user, XP_REFERRAL_INVITER, reason="друг по рефке")
+            if me is None:
+                me, _ = UserProfile.objects.get_or_create(user=request.user)
+                me = UserProfile.objects.select_for_update().get(pk=me.pk)
+            if inviter_profile is None:
+                return Response(
+                    {"detail": "Код не найден"},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+            if inviter_profile.user_id == request.user.id:
+                return Response(
+                    {"detail": "Нельзя ввести свой код"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if me.referred_by_id:
+                return Response(
+                    {"detail": "Реферал уже активирован"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
-        inviter_profile.boost_credits = (inviter_profile.boost_credits or 0) + 1
-        inviter_profile.save(update_fields=["boost_credits"])
+            me.referred_by = inviter_profile.user
+            me.boost_credits = (me.boost_credits or 0) + 1
+            me.save(update_fields=["referred_by", "boost_credits", "updated_at"])
+            UserProfile.objects.filter(pk=inviter_profile.pk).update(
+                boost_credits=F("boost_credits") + 1
+            )
+
+            add_xp(request.user, XP_REFERRAL_INVITEE, reason="реферал")
+            add_xp(inviter_profile.user, XP_REFERRAL_INVITER, reason="друг по рефке")
 
         try:
             notify(

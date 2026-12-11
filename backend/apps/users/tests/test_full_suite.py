@@ -509,6 +509,23 @@ class GameAccountFullTests(TestCase):
         acc.refresh_from_db()
         self.assertEqual(acc.extra_stats["tier"], "Immortal")
 
+    def test_user_cannot_create_two_accounts_for_one_platform(self):
+        from django.db import IntegrityError, transaction
+        from apps.profiles.models import GameAccount
+
+        GameAccount.objects.create(
+            user=self.user,
+            platform="faceit",
+            external_id="first-id",
+        )
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                GameAccount.objects.create(
+                    user=self.user,
+                    platform="faceit",
+                    external_id="second-id",
+                )
+
     def test_list_api_auth(self):
         client = APIClient()
         client.force_authenticate(self.user)

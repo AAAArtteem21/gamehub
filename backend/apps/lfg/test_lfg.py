@@ -337,3 +337,36 @@ class TestResponseOwnershipGap:
         assert resp.status_code == status.HTTP_204_NO_CONTENT
         resp_obj.refresh_from_db()
         assert resp_obj.status == 'withdrawn'
+
+
+class TestResponseStatusTransitions:
+
+    def test_rejecting_pending_response_updates_status(self, api_client, user, other_user):
+        post = make_post(user)
+        response_obj = LFGResponse.objects.create(post=post, user=other_user)
+        api_client.force_authenticate(user)
+
+        response = api_client.post(
+            reverse('lfgresponse-reject', args=[response_obj.id])
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        response_obj.refresh_from_db()
+        assert response_obj.status == 'rejected'
+
+    def test_reject_cannot_overwrite_accepted_response(self, api_client, user, other_user):
+        post = make_post(user, slots_needed=2)
+        response_obj = LFGResponse.objects.create(
+            post=post,
+            user=other_user,
+            status='accepted',
+        )
+        api_client.force_authenticate(user)
+
+        response = api_client.post(
+            reverse('lfgresponse-reject', args=[response_obj.id])
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        response_obj.refresh_from_db()
+        assert response_obj.status == 'accepted'

@@ -81,13 +81,15 @@ class LFGPostViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
     def close(self, request, pk=None):
         post = self.get_object()
-        if post.author_id != request.user.id:
-            return Response(
-                {"detail": "Только автор может закрыть заявку"},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        post.status = "closed"
-        post.save(update_fields=["status"])
+        with transaction.atomic():
+            post = LFGPost.objects.select_for_update().get(pk=post.pk)
+            if post.author_id != request.user.id:
+                return Response(
+                    {"detail": "Только автор может закрыть заявку"},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            post.status = "closed"
+            post.save(update_fields=["status"])
         return Response(self.get_serializer(post).data)
 
     @action(detail=True, methods=["get"], permission_classes=[permissions.IsAuthenticated])
@@ -129,34 +131,43 @@ class LFGResponseViewSet(viewsets.ModelViewSet):
 
     def destroy(self, request, *args, **kwargs):
         """Отозвать свою pending-заявку или кик accepted автором."""
-        obj = self.get_object()
+        initial = self.get_object()
         user = request.user
-        if obj.user_id == user.id:
-            if obj.status not in ("pending", "accepted"):
-                return Response({"detail": "Нельзя отозвать"}, status=400)
-            obj.status = "withdrawn"
-            obj.decided_at = timezone.now()
-            obj.save(update_fields=["status", "decided_at"])
-            return Response(status=status.HTTP_204_NO_CONTENT)
-        if obj.post.author_id == user.id:
-            obj.status = "rejected"
-            obj.decided_at = timezone.now()
-            obj.save(update_fields=["status", "decided_at"])
-            return Response(status=status.HTTP_204_NO_CONTENT)
-        return Response({"detail": "Нет прав"}, status=403)
+        with transaction.atomic():
+            post = LFGPost.objects.select_for_update().get(pk=initial.post_id)
+            obj = LFGResponse.objects.select_for_update().get(
+                pk=initial.pk,
+                post=post,
+            )
+            if obj.user_id == user.id:
+                if obj.status not in ("pending", "accepted"):
+                    return Response({"detail": "Нельзя отозвать"}, status=400)
+                obj.status = "withdrawn"
+                obj.decided_at = timezone.now()
+                obj.save(update_fields=["status", "decided_at"])
+                return Response(status=status.HTTP_204_NO_CONTENT)
+            if post.author_id == user.id:
+                obj.status = "rejected"
+                obj.decided_at = timezone.now()
+                obj.save(update_fields=["status", "decided_at"])
+                return Response(status=status.HTTP_204_NO_CONTENT)
+            return Response({"detail": "Нет прав"}, status=403)
 
     @action(detail=True, methods=["post"])
     def accept(self, request, pk=None):
+        try:
+            initial = LFGResponse.objects.only("post_id").get(pk=pk)
+        except LFGResponse.DoesNotExist:
+            return Response({"detail": "Заявка не найдена"}, status=404)
         with transaction.atomic():
             try:
+                post = LFGPost.objects.select_for_update().get(pk=initial.post_id)
                 resp = (
                     LFGResponse.objects.select_for_update()
-                    .select_related("post")
-                    .get(pk=pk)
+                    .get(pk=initial.pk, post=post)
                 )
-            except LFGResponse.DoesNotExist:
+            except (LFGResponse.DoesNotExist, LFGPost.DoesNotExist):
                 return Response({"detail": "Заявка не найдена"}, status=404)
-            post = LFGPost.objects.select_for_update().get(pk=resp.post_id)
 
             if post.author_id != request.user.id:
                 return Response({"detail": "Только автор"}, status=403)
@@ -205,16 +216,24 @@ class LFGResponseViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
     def reject(self, request, pk=None):
-        resp = self.get_object()
-        post = resp.post
-        if post.author_id != request.user.id:
-            return Response({"detail": "Только автор"}, status=403)
-        if resp.status != "pending":
-            return Response({"detail": "Заявка уже обработана"}, status=400)
+        initial = self.get_object()
+        with transaction.atomic():
+            try:
+                post = LFGPost.objects.select_for_update().get(pk=initial.post_id)
+                resp = LFGResponse.objects.select_for_update().get(
+                    pk=initial.pk,
+                    post=post,
+                )
+            except (LFGResponse.DoesNotExist, LFGPost.DoesNotExist):
+                return Response({"detail": "Заявка не найдена"}, status=404)
+            if post.author_id != request.user.id:
+                return Response({"detail": "Только автор"}, status=403)
+            if resp.status != "pending":
+                return Response({"detail": "Заявка уже обработана"}, status=400)
 
-        resp.status = "rejected"
-        resp.decided_at = timezone.now()
-        resp.save(update_fields=["status", "decided_at"])
+            resp.status = "rejected"
+            resp.decided_at = timezone.now()
+            resp.save(update_fields=["status", "decided_at"])
 
         try:
             from apps.users.services import notify

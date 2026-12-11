@@ -4,8 +4,9 @@ from rest_framework import viewsets,permissions,status
 from rest_framework.decorators import action 
 from rest_framework.response import Response 
 from rest_framework.views import APIView
-import threading
-from django.core.cache import cache
+from django.contrib.auth import get_user_model
+from django.db import transaction
+import logging
 from .related import (
     related_games_for_steam32,
     related_games_for_riot,
@@ -18,32 +19,14 @@ from .serializers import GameAccountSerializer
 from .serivces import ProfileSyncService,SyncError,get_account_summary
 from .tasks import sync_single_account
 
+logger = logging.getLogger(__name__)
+
 SYNC_COOLDOWN_SECONDS =300
 LIST_CACHE_TIMEOUT = 120
 MAX_ACCOUNTS_PER_PLATFORM = 1
 
 def _list_cache_key(user_id):
     return f'game_accounts:{user_id}'
-
-def _run_sync_in_background(account_id):
-    from .models import GameAccount
-    user_id = None
-    try:
-        account = GameAccount.objects.get(id=account_id)
-        user_id = account.user_id
-        ProfileSyncService(account).sync()
-        cache.set(f"sync_status:{account_id}", {"status": "done"}, timeout=300)
-    except Exception as e:
-        cache.set(
-            f"sync_status:{account_id}",
-            {"status": "error", "detail": str(e)},
-            timeout=300,
-        )
-    finally:
-        cache.delete(f"profile_sync_cooldown:{account_id}")
-        if user_id is not None:
-            cache.delete(_list_cache_key(user_id))
-
 
 class GameAccountViewSet(viewsets.ModelViewSet):
     serializer_class = GameAccountSerializer
@@ -73,56 +56,63 @@ class GameAccountViewSet(viewsets.ModelViewSet):
     def create(self, request, *args, **kwargs):
         platform = request.data.get("platform")
         external_id = (request.data.get("external_id") or "").strip()
+        existing_account = None
+        response = None
 
-        if platform == "steam":
-            existing = GameAccount.objects.filter(
-                user=request.user, platform="steam"
-            ).first()
-            if existing:
-                if external_id and str(existing.external_id) != external_id:
-                    existing.external_id = external_id
-                    existing.save(update_fields=["external_id"])
-                service = None
-                try:
-                    service = ProfileSyncService(existing)
-                    service.sync()
-                except SyncError as e:
-                    cache.delete(_list_cache_key(request.user.id))
-                    data = self.get_serializer(existing).data
+        with transaction.atomic():
+            get_user_model().objects.select_for_update().get(pk=request.user.pk)
+            if platform == "steam":
+                existing_account = GameAccount.objects.filter(
+                    user=request.user, platform="steam"
+                ).first()
+                if existing_account and external_id and (
+                    str(existing_account.external_id) != external_id
+                ):
+                    existing_account.external_id = external_id
+                    existing_account.save(update_fields=["external_id"])
+
+            if existing_account is None:
+                existing_count = GameAccount.objects.filter(
+                    user=request.user, platform=platform
+                ).count()
+                if existing_count >= MAX_ACCOUNTS_PER_PLATFORM:
                     return Response(
-                        {**data, "account": data, "sync_error": str(e), "linked": []},
-                        status=status.HTTP_200_OK,
+                        {"detail": f"Уже подключен аккаунт для платформы {platform}"},
+                        status=status.HTTP_400_BAD_REQUEST,
                     )
-                except Exception:
-                    pass
+                response = super().create(request, *args, **kwargs)
 
-                cache.delete(_list_cache_key(request.user.id))
-                existing.refresh_from_db()
-                data = self.get_serializer(existing).data
-                linked = [
-                    {
-                        "platform": a.platform,
-                        "id": a.id,
-                        "status": "syncing",
-                        "nickname": a.nickname,
-                    }
-                    for a in (service.linked_accounts if service else [])
-                ]
-                return Response(
-                    {**data, "account": data, "linked": linked},
-                    status=status.HTTP_200_OK,
-                )
+        if existing_account is not None:
+            service = None
+            sync_error = None
+            try:
+                service = ProfileSyncService(existing_account)
+                service.sync()
+            except SyncError as e:
+                sync_error = str(e)
+            except Exception:
+                logger.exception("Steam account sync failed for account %s", existing_account.pk)
+                sync_error = "Не удалось синхронизировать аккаунт"
 
-        existing_count = GameAccount.objects.filter(
-            user=request.user, platform=platform
-        ).count()
-        if existing_count >= MAX_ACCOUNTS_PER_PLATFORM:
+            cache.delete(_list_cache_key(request.user.id))
+            existing_account.refresh_from_db()
+            data = self.get_serializer(existing_account).data
+            linked = [
+                {
+                    "platform": account.platform,
+                    "id": account.id,
+                    "status": "syncing",
+                    "nickname": account.nickname,
+                }
+                for account in (service.linked_accounts if service else [])
+            ]
+            if sync_error:
+                data["sync_error"] = sync_error
             return Response(
-                {"detail": f"Уже подключен аккаунт для платформы {platform}"},
-                status=status.HTTP_400_BAD_REQUEST,
+                {**data, "account": data, "linked": linked},
+                status=status.HTTP_200_OK,
             )
 
-        response = super().create(request, *args, **kwargs)
         service = None
 
         if platform == "steam":
@@ -134,7 +124,8 @@ class GameAccountViewSet(viewsets.ModelViewSet):
             except SyncError as e:
                 response.data["sync_error"] = str(e)
             except Exception:
-                pass
+                logger.exception("Steam account sync failed for account %s", response.data["id"])
+                response.data["sync_error"] = "Не удалось синхронизировать аккаунт"
             response.data["linked"] = [
                 {
                     "platform": a.platform,
@@ -158,17 +149,27 @@ class GameAccountViewSet(viewsets.ModelViewSet):
         account = self.get_object()
         cooldown_key = f"profile_sync_cooldown:{account.id}"
 
-        if cache.get(cooldown_key):
+        if not cache.add(cooldown_key, True, timeout=SYNC_COOLDOWN_SECONDS):
             return Response(
                 {"detail": "Синхронизация уже запущена, подожди немного"},
                 status=status.HTTP_429_TOO_MANY_REQUESTS
             )
 
-        cache.set(cooldown_key, True, timeout=300)
         cache.set(f"sync_status:{account.id}", {"status": "syncing"}, timeout=300)
-
-        thread = threading.Thread(target=_run_sync_in_background, args=(account.id,), daemon=True)
-        thread.start()
+        try:
+            sync_single_account.delay(account.id)
+        except Exception:
+            logger.exception("Unable to enqueue sync for game account %s", account.id)
+            cache.delete(cooldown_key)
+            cache.set(
+                f"sync_status:{account.id}",
+                {"status": "error", "detail": "Не удалось запустить синхронизацию"},
+                timeout=300,
+            )
+            return Response(
+                {"detail": "Не удалось запустить синхронизацию"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
 
         return Response({"detail": "Синхронизация запущена"}, status=status.HTTP_202_ACCEPTED)
 

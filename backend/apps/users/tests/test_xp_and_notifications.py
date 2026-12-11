@@ -90,3 +90,28 @@ class ReferralAPITests(APITestCase):
         self.assertEqual(r.status_code, 200)
         self.new_p.refresh_from_db()
         self.assertEqual(self.new_p.referred_by_id, self.inviter.id)
+
+    def test_claiming_referral_twice_does_not_repeat_rewards(self):
+        self.client.force_authenticate(self.invitee)
+        code = self.inv_p.referral_code
+
+        first = self.client.post("/api/referrals/claim/", {"code": code}, format="json")
+        self.assertEqual(first.status_code, 200)
+        inviter_xp = UserProfile.objects.get(user=self.inviter).xp
+        invitee_xp = UserProfile.objects.get(user=self.invitee).xp
+        inviter_boosts = UserProfile.objects.get(user=self.inviter).boost_credits
+        invitee_boosts = UserProfile.objects.get(user=self.invitee).boost_credits
+
+        second = self.client.post("/api/referrals/claim/", {"code": code}, format="json")
+
+        self.assertEqual(second.status_code, 400)
+        self.assertEqual(UserProfile.objects.get(user=self.inviter).xp, inviter_xp)
+        self.assertEqual(UserProfile.objects.get(user=self.invitee).xp, invitee_xp)
+        self.assertEqual(
+            UserProfile.objects.get(user=self.inviter).boost_credits,
+            inviter_boosts,
+        )
+        self.assertEqual(
+            UserProfile.objects.get(user=self.invitee).boost_credits,
+            invitee_boosts,
+        )

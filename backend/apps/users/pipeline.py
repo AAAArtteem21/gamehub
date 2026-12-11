@@ -13,6 +13,7 @@ def save_steam_profile(backend, user, response, *args, **kwargs):
     steam_id = kwargs.get("uid")
     if not steam_id:
         return
+    steam_id = str(steam_id)
 
     player = SteamClient().get_player_summary(steam_id) or {}
 
@@ -28,8 +29,11 @@ def save_steam_profile(backend, user, response, *args, **kwargs):
     game_account, created = GameAccount.objects.get_or_create(
         user=user,
         platform="steam",
-        external_id=steam_id,
+        defaults={"external_id": steam_id},
     )
+    if not created and game_account.external_id != steam_id:
+        game_account.external_id = steam_id
+        game_account.save(update_fields=["external_id"])
 
     if created:
         try:

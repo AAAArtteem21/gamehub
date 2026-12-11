@@ -7,11 +7,35 @@ const api = axios.create({
   withCredentials: true,
 })
 
-api.interceptors.request.use((config) => {
+let csrfTokenPromise
+
+async function getCsrfToken() {
+  if (!csrfTokenPromise) {
+    csrfTokenPromise = api.get('csrf/').then((response) => {
+      const csrfToken = response.data?.csrfToken
+      if (!csrfToken) throw new Error('CSRF endpoint returned no token')
+      return csrfToken
+    }).finally(() => {
+      csrfTokenPromise = null
+    })
+  }
+  return csrfTokenPromise
+}
+
+api.interceptors.request.use(async (config) => {
   const token = localStorage.getItem('gh_token')
   if (token) {
     config.headers.Authorization = `Token ${token}`
   }
+
+  const method = (config.method || 'get').toLowerCase()
+  const isUnsafeMethod = !['get', 'head', 'options', 'trace'].includes(method)
+  const authorization = config.headers?.Authorization
+    || config.headers?.get?.('Authorization')
+  if (isUnsafeMethod && !authorization) {
+    config.headers['X-CSRFToken'] = await getCsrfToken()
+  }
+
   return config
 })
 
