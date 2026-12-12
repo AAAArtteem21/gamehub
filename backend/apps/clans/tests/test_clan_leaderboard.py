@@ -1,7 +1,8 @@
 from django.contrib.auth import get_user_model
+from django.urls import reverse
 from rest_framework.test import APITestCase, APIClient
 
-from apps.clans.models import Clan, ClanMembership
+from apps.clans.models import Clan, ClanMembership, ClanBan
 from apps.clans.services import join_open_clan
 
 User = get_user_model()
@@ -36,3 +37,35 @@ class ClanLeaderboardTests(APITestCase):
             join_open_clan(second_member, clan.id)
 
         self.assertEqual(clan.memberships.count(), 1)
+
+    def test_change_role_updates_member_atomically(self):
+        member = User.objects.create_user(username="clan_member", password="x")
+        ClanMembership.objects.create(clan=self.clan, user=member, role="member")
+
+        response = self.client.post(
+            reverse("clan-change-role", args=[self.clan.id]),
+            {"user_id": member.id, "role": "officer"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        member_membership = ClanMembership.objects.get(clan=self.clan, user=member)
+        self.assertEqual(member_membership.role, "officer")
+
+    def test_ban_removes_membership_and_creates_ban(self):
+        member = User.objects.create_user(username="clan_banned", password="x")
+        ClanMembership.objects.create(clan=self.clan, user=member, role="member")
+
+        response = self.client.post(
+            reverse("clan-ban", args=[self.clan.id]),
+            {"user_id": member.id, "reason": "test"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(
+            ClanMembership.objects.filter(clan=self.clan, user=member).exists()
+        )
+        self.assertTrue(
+            ClanBan.objects.filter(clan=self.clan, user=member).exists()
+        )

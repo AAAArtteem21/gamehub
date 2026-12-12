@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.db.models import Count
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
@@ -102,114 +103,157 @@ class ClanViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
     def kick(self, request, pk=None):
-        clan = self.get_object()
         target_user_id = request.data.get("user_id")
-        requester = ClanMembership.objects.filter(clan=clan, user=request.user).first()
-        if not requester or requester.role not in ("leader", "officer"):
-            return Response({"detail": "Нет прав"}, status=status.HTTP_403_FORBIDDEN)
-        target = ClanMembership.objects.filter(clan=clan, user_id=target_user_id).first()
-        if not target:
-            return Response({"detail": "Участник не найден"}, status=404)
-        if target.role == "leader":
-            return Response({"detail": "Нельзя исключить лидера"}, status=400)
-        if requester.role == "officer" and target.role == "officer":
-            return Response({"detail": "Офицер не может кикать офицера"}, status=403)
-        target_user = target.user
-        target.delete()
-        ClanModerationLog.objects.create(
-            clan=clan,
-            action=ClanModerationLog.ACTION_KICK,
-            actor=request.user,
-            target=target_user,
-            reason=(request.data.get("reason") or "")[:255],
-        )
+        with transaction.atomic():
+            clan = Clan.objects.select_for_update().get(pk=self.get_object().pk)
+            requester = (
+                ClanMembership.objects.select_for_update()
+                .filter(clan=clan, user=request.user)
+                .first()
+            )
+            if not requester or requester.role not in ("leader", "officer"):
+                return Response({"detail": "Нет прав"}, status=status.HTTP_403_FORBIDDEN)
+            target = (
+                ClanMembership.objects.select_for_update()
+                .filter(clan=clan, user_id=target_user_id)
+                .first()
+            )
+            if not target:
+                return Response({"detail": "Участник не найден"}, status=404)
+            if target.role == "leader":
+                return Response({"detail": "Нельзя исключить лидера"}, status=400)
+            if requester.role == "officer" and target.role == "officer":
+                return Response({"detail": "Офицер не может кикать офицера"}, status=403)
+            target_user = target.user
+            target.delete()
+            ClanModerationLog.objects.create(
+                clan=clan,
+                action=ClanModerationLog.ACTION_KICK,
+                actor=request.user,
+                target=target_user,
+                reason=(request.data.get("reason") or "")[:255],
+            )
         return Response({"detail": "Участник исключён"})
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
     def leave(self, request, pk=None):
-        clan = self.get_object()
-        membership = ClanMembership.objects.filter(clan=clan, user=request.user).first()
-        if not membership:
-            return Response({"detail": "Ты не состоишь в этом клане"}, status=400)
-        if membership.role == "leader":
-            return Response(
-                {"detail": "Лидер не может выйти — передай лидерство или удали клан"},
-                status=400,
+        with transaction.atomic():
+            clan = Clan.objects.select_for_update().get(pk=self.get_object().pk)
+            membership = (
+                ClanMembership.objects.select_for_update()
+                .filter(clan=clan, user=request.user)
+                .first()
             )
-        membership.delete()
+            if not membership:
+                return Response({"detail": "Ты не состоишь в этом клане"}, status=400)
+            if membership.role == "leader":
+                return Response(
+                    {"detail": "Лидер не может выйти — передай лидерство или удали клан"},
+                    status=400,
+                )
+            membership.delete()
         return Response({"detail": "Ты покинул клан"})
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
     def change_role(self, request, pk=None):
-        clan = self.get_object()
         target_user_id = request.data.get("user_id")
         new_role = request.data.get("role")
         if new_role not in ("member", "officer", "leader"):
             return Response({"detail": "Недопустимая роль"}, status=400)
-        requester = ClanMembership.objects.filter(clan=clan, user=request.user).first()
-        if not requester or requester.role != "leader":
-            return Response({"detail": "Только лидер"}, status=403)
-        target = ClanMembership.objects.filter(clan=clan, user_id=target_user_id).first()
-        if not target:
+        try:
+            target_user_id = int(target_user_id)
+        except (TypeError, ValueError):
             return Response({"detail": "Участник не найден"}, status=404)
-        if new_role == "leader":
-            requester.role = "officer"
-            requester.save(update_fields=["role"])
-        target.role = new_role
-        target.save(update_fields=["role"])
+        with transaction.atomic():
+            clan = Clan.objects.select_for_update().get(pk=self.get_object().pk)
+            memberships = (
+                ClanMembership.objects.select_for_update()
+                .filter(clan=clan, user_id__in=[request.user.id, target_user_id])
+            )
+            memberships_by_user = {membership.user_id: membership for membership in memberships}
+            requester = memberships_by_user.get(request.user.id)
+            target = memberships_by_user.get(target_user_id)
+            if not requester or requester.role != "leader":
+                return Response({"detail": "Только лидер"}, status=403)
+            if not target:
+                return Response({"detail": "Участник не найден"}, status=404)
+            if target.pk == requester.pk:
+                return Response({"detail": "Нельзя изменить свою роль этим способом"}, status=400)
+            if new_role == "leader":
+                requester.role = "officer"
+                requester.save(update_fields=["role"])
+            target.role = new_role
+            target.save(update_fields=["role"])
         return Response({"detail": "Роль обновлена"})
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
     def ban(self, request, pk=None):
-        clan = self.get_object()
-        requester = ClanMembership.objects.filter(clan=clan, user=request.user).first()
-        if not requester or requester.role not in ("leader", "officer"):
-            return Response({"detail": "Нет прав"}, status=403)
         uid = request.data.get("user_id")
         reason = (request.data.get("reason") or "")[:255]
-        target_m = ClanMembership.objects.filter(clan=clan, user_id=uid).first()
-        if target_m and target_m.role == "leader":
-            return Response({"detail": "Нельзя банить лидера"}, status=400)
-        if requester.role == "officer" and target_m and target_m.role == "officer":
-            return Response({"detail": "Офицер не может банить офицера"}, status=403)
-        from django.contrib.auth import get_user_model
-        user = get_user_model().objects.filter(id=uid).first()
-        if not user:
-            return Response({"detail": "Юзер не найден"}, status=404)
-        if target_m:
-            target_m.delete()
-        ban, _ = ClanBan.objects.update_or_create(
-            clan=clan,
-            user=user,
-            defaults={"banned_by": request.user, "reason": reason},
-        )
-        ClanModerationLog.objects.create(
-            clan=clan,
-            action=ClanModerationLog.ACTION_BAN,
-            actor=request.user,
-            target=user,
-            reason=reason,
-        )
+        with transaction.atomic():
+            clan = Clan.objects.select_for_update().get(pk=self.get_object().pk)
+            requester = (
+                ClanMembership.objects.select_for_update()
+                .filter(clan=clan, user=request.user)
+                .first()
+            )
+            if not requester or requester.role not in ("leader", "officer"):
+                return Response({"detail": "Нет прав"}, status=403)
+            target_m = (
+                ClanMembership.objects.select_for_update()
+                .filter(clan=clan, user_id=uid)
+                .first()
+            )
+            if target_m and target_m.role == "leader":
+                return Response({"detail": "Нельзя банить лидера"}, status=400)
+            if requester.role == "officer" and target_m and target_m.role == "officer":
+                return Response({"detail": "Офицер не может банить офицера"}, status=403)
+            from django.contrib.auth import get_user_model
+            user = get_user_model().objects.select_for_update().filter(id=uid).first()
+            if not user:
+                return Response({"detail": "Юзер не найден"}, status=404)
+            if target_m:
+                target_m.delete()
+            ban, _ = ClanBan.objects.update_or_create(
+                clan=clan,
+                user=user,
+                defaults={"banned_by": request.user, "reason": reason},
+            )
+            ClanModerationLog.objects.create(
+                clan=clan,
+                action=ClanModerationLog.ACTION_BAN,
+                actor=request.user,
+                target=user,
+                reason=reason,
+            )
         return Response({"detail": "Забанен", "ban_id": ban.id})
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
     def unban(self, request, pk=None):
-        clan = self.get_object()
-        requester = ClanMembership.objects.filter(clan=clan, user=request.user).first()
-        if not requester or requester.role not in ("leader", "officer"):
-            return Response({"detail": "Нет прав"}, status=403)
         uid = request.data.get("user_id")
-        deleted, _ = ClanBan.objects.filter(clan=clan, user_id=uid).delete()
-        if deleted:
-            from django.contrib.auth import get_user_model
-            t = get_user_model().objects.filter(id=uid).first()
-            ClanModerationLog.objects.create(
-                clan=clan,
-                action=ClanModerationLog.ACTION_UNBAN,
-                actor=request.user,
-                target=t,
-                reason=(request.data.get("reason") or "")[:255],
+        deleted = False
+        target = None
+        with transaction.atomic():
+            clan = Clan.objects.select_for_update().get(pk=self.get_object().pk)
+            requester = (
+                ClanMembership.objects.select_for_update()
+                .filter(clan=clan, user=request.user)
+                .first()
             )
+            if not requester or requester.role not in ("leader", "officer"):
+                return Response({"detail": "Нет прав"}, status=403)
+            from django.contrib.auth import get_user_model
+            target = get_user_model().objects.select_for_update().filter(id=uid).first()
+            deleted_count, _ = ClanBan.objects.filter(clan=clan, user_id=uid).delete()
+            deleted = bool(deleted_count)
+            if deleted:
+                ClanModerationLog.objects.create(
+                    clan=clan,
+                    action=ClanModerationLog.ACTION_UNBAN,
+                    actor=request.user,
+                    target=target,
+                    reason=(request.data.get("reason") or "")[:255],
+                )
         return Response({"detail": "Разбанен" if deleted else "Не был в бане"})
 
     @action(detail=True, methods=["get"], permission_classes=[permissions.IsAuthenticated])
