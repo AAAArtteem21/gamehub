@@ -257,6 +257,24 @@ class FriendsAPITests(APITestCase):
         self.assertEqual(request.status, FriendRequest.STATUS_REJECTED)
         self.assertIsNotNone(request.decided_at)
 
+    def test_reject_after_accept_is_already_processed(self):
+        request = FriendRequest.objects.create(from_user=self.bob, to_user=self.alice)
+        accept_response = self.client.post(
+            f"/api/friends/requests/{request.id}/accept/",
+            {},
+            format="json",
+        )
+        reject_response = self.client.post(
+            f"/api/friends/requests/{request.id}/reject/",
+            {},
+            format="json",
+        )
+
+        self.assertEqual(accept_response.status_code, 200)
+        self.assertEqual(reject_response.status_code, 400)
+        request.refresh_from_db()
+        self.assertEqual(request.status, FriendRequest.STATUS_ACCEPTED)
+
     def test_sender_can_cancel_request(self):
         self.client.force_authenticate(self.alice)
         request = FriendRequest.objects.create(from_user=self.alice, to_user=self.bob)

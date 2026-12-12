@@ -140,41 +140,48 @@ class FriendRequestActionView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, pk, action):
-        try:
-            fr = FriendRequest.objects.select_related("from_user", "to_user").get(pk=pk)
-        except FriendRequest.DoesNotExist:
-            return Response({"detail": "Не найдено"}, status=404)
+        if action not in ("accept", "reject", "cancel"):
+            return Response({"detail": "Unknown action"}, status=400)
 
-        if action == "accept":
-            if fr.to_user_id != request.user.id:
-                return Response({"detail": "Нет прав"}, status=403)
-            if not fr.accept():
-                return Response({"detail": "Уже обработано"}, status=400)
+        with transaction.atomic():
             try:
-                from apps.users.services import notify
-
-                notify(
-                    fr.from_user,
-                    kind="friend_accepted",
-                    title="Заявка принята",
-                    body=f"{user_public_name(request.user)} принял(а) заявку в друзья",
-                    link="/",
+                fr = (
+                    FriendRequest.objects.select_for_update()
+                    .select_related("from_user", "to_user")
+                    .get(pk=pk)
                 )
-            except Exception:
-                pass
-            return Response({"status": "accepted"})
+            except FriendRequest.DoesNotExist:
+                return Response({"detail": "Не найдено"}, status=404)
 
-        if action == "reject":
-            if fr.to_user_id != request.user.id:
-                return Response({"detail": "Нет прав"}, status=403)
-            if fr.status != FriendRequest.STATUS_PENDING:
-                return Response({"detail": "Уже обработано"}, status=400)
-            fr.status = FriendRequest.STATUS_REJECTED
-            fr.decided_at = timezone.now()
-            fr.save(update_fields=["status", "decided_at"])
-            return Response({"status": "rejected"})
+            if action == "accept":
+                if fr.to_user_id != request.user.id:
+                    return Response({"detail": "Нет прав"}, status=403)
+                if not fr.accept():
+                    return Response({"detail": "Уже обработано"}, status=400)
+                try:
+                    from apps.users.services import notify
 
-        if action == "cancel":
+                    notify(
+                        fr.from_user,
+                        kind="friend_accepted",
+                        title="Заявка принята",
+                        body=f"{user_public_name(request.user)} принял(а) заявку в друзья",
+                        link="/",
+                    )
+                except Exception:
+                    pass
+                return Response({"status": "accepted"})
+
+            if action == "reject":
+                if fr.to_user_id != request.user.id:
+                    return Response({"detail": "Нет прав"}, status=403)
+                if fr.status != FriendRequest.STATUS_PENDING:
+                    return Response({"detail": "Уже обработано"}, status=400)
+                fr.status = FriendRequest.STATUS_REJECTED
+                fr.decided_at = timezone.now()
+                fr.save(update_fields=["status", "decided_at"])
+                return Response({"status": "rejected"})
+
             if fr.from_user_id != request.user.id:
                 return Response({"detail": "Нет прав"}, status=403)
             if fr.status != FriendRequest.STATUS_PENDING:
@@ -183,8 +190,6 @@ class FriendRequestActionView(APIView):
             fr.decided_at = timezone.now()
             fr.save(update_fields=["status", "decided_at"])
             return Response({"status": "cancelled"})
-
-        return Response({"detail": "Unknown action"}, status=400)
 
 
 class UnfriendView(APIView):
