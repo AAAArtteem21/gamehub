@@ -45,6 +45,7 @@ redis==8.0.1
 requests==2.34.2
 requests-oauthlib==2.0.0
 six==1.17.0
+sentry-sdk~=2.75.0
 social-auth-app-django==6.0.0
 social-auth-core==5.0.2
 sqlparse==0.5.5
