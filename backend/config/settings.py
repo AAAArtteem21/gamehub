@@ -284,7 +284,7 @@ LOGGING = {
     "handlers": {
         "console": {
             "class": "logging.StreamHandler",
-            "formatter": "default",
+            "formatter": "verbose",
         },
     },
     "root": {
