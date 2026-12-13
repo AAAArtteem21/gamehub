@@ -1,8 +1,19 @@
 from pathlib import Path
 from decouple import config
+import os
+import sentry_sdk
+
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+if os.environ.get("SENTRY_DSN"):
+    sentry_sdk.init(
+        dsn=os.environ["SENTRY_DSN"],
+        environment=os.environ.get("ENV", "production"),
+        traces_sample_rate=0.1,
+        send_default_pii=False,
+    )
 
 SECRET_KEY = config("SECRET_KEY")
 
@@ -273,12 +284,12 @@ LOGGING = {
     "handlers": {
         "console": {
             "class": "logging.StreamHandler",
-            "formatter": "verbose",
+            "formatter": "default",
         },
     },
     "root": {
         "handlers": ["console"],
-        "level": "INFO",
+        "level": os.environ.get("LOG_LEVEL", "INFO"),
     },
     "loggers": {
         "django.request": {
