@@ -1,0 +1,59 @@
+envVarGroups:
+  - name: gamehub-shared
+  envVars:
+    - key: ENV
+    value: production
+    - key: SECRET_KEY
+    generateValue: true
+    - key: SENTRY_DSN
+    sync: false
+    - key: DATABASE_URL
+    fromDatabase:
+      name: gamehub-db
+      property: connectionString
+    - key: REDIS_URL
+    fromService:
+      type: keyvalue
+      name: gamehub-cache
+      property: connectionString
+
+services:
+  - type: web
+  name: gamehub-web
+  runtime: docker
+  region: frankfurt
+  plan: starter
+  healthCheckPath: /health/
+  dockerCommand: daphne -b 0.0.0.0 -p $PORT config.asgi.application
+  envVars:
+    - fromGroup: gamehub-shared
+
+  - type: worker
+    name: gamehub-celery
+    runtime: docker
+    region: frankfurt
+    plan: starter
+    dockerCommand: celery -A config worker -l info
+    envVars:
+      - fromGroup: gamehub-shared
+
+  - type: worker
+    name: gamehub-beat
+    runtime: docker
+    region: frankfurt
+    plan: starter
+    dockerCommand: celery -A config beat -l info
+    envVars:
+      - fromGroup: gamehub-shared
+
+  - type: keyvalue
+    name: gamehub-cache
+    region: frankfurt
+    plan: starter
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
+
+databes:
+  - name: gamehub-db
+    region: frankfurt
+    plan: basic-256mb
