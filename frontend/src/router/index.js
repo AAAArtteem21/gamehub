@@ -49,11 +49,13 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   const authStore = useAuthStore()
 
-  if (authStore.token && !authStore.user) {
+  // Всегда пробуем восстановить пользователя по cookie (например, после F5),
+  // если в ссторе ещё нет данных о пользователе.
+  if (!authStore.user) {
     try {
-      await authStore.fetchMe()
+      await authStore.init()
     } catch {
-      // Authentication is optional until a protected route is opened
+      // Сессии нет — роутер сам перенаправит на логин при необходимости
     }
   }
 

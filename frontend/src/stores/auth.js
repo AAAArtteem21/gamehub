@@ -14,6 +14,7 @@ export const useAuthStore = defineStore('auth', () => {
   const user = ref(null)
   const loginPromptOpen = ref(false)
   const loginPromptReason = ref('')
+  let initPromise = null
 
   const isAuthenticated = computed(() => !!token.value || !!user.value)
 
@@ -34,10 +35,8 @@ export const useAuthStore = defineStore('auth', () => {
   function clearLocal() {
     token.value = null
     user.value = null
-
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem('gamehub_token')
-
     delete api.defaults.headers.common['Authorization']
   }
 
@@ -45,7 +44,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       await api.post('auth/logout/')
     } catch {
-      // local logout is still sufficient when the API is unavailable
+      // Local logout still works when the API is unavailable.
     }
     clearLocal()
   }
@@ -54,14 +53,24 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const res = await api.get('me/')
       user.value = res.data
-      if (!token.value && res.data) {
-        token.value = 'cookie'
-      }
+      if (!token.value && res.data) token.value = 'cookie'
       return res.data
     } catch (e) {
       if (e.response?.status === 401) clearLocal()
       throw e
     }
+  }
+
+  async function init() {
+    if (user.value) return user.value
+    if (!initPromise) {
+      initPromise = fetchMe()
+        .catch(() => null)
+        .finally(() => {
+          initPromise = null
+        })
+    }
+    return initPromise
   }
 
   function requireAuth(reason = '') {
@@ -75,7 +84,6 @@ export const useAuthStore = defineStore('auth', () => {
     sessionStorage.setItem('post_login_redirect', location.pathname + location.search)
     window.location.href = `${API_BASE}/api/auth/steam/start/`
   }
-
 
   if (token.value && token.value !== 'cookie') {
     localStorage.setItem(TOKEN_KEY, token.value)
@@ -95,5 +103,6 @@ export const useAuthStore = defineStore('auth', () => {
     fetchMe,
     requireAuth,
     loginWithSteam,
+    init,
   }
 })

@@ -4,10 +4,12 @@ import api from '../api/axios'
 import { profilesApi } from '../api/profiles'
 import { useAuthStore } from '../stores/auth'
 import { useRouter } from 'vue-router'
+import { useToast } from '../composables/useToast'
 import { GAMES } from '../constants/games'
 
 const router = useRouter()
 const authStore = useAuthStore()
+const toast = useToast()
 
 const step = ref(1)
 const selectedGames = ref([])
@@ -41,7 +43,8 @@ async function loadMe() {
       return
     }
 
-    step.value = Math.max(1, Math.min(p?.onboarding_step ?? 1, 4))
+    const completedSteps = Math.max(0, p?.onboarding_step ?? 0)
+    step.value = Math.min(completedSteps + 1, 3)
     selectedGames.value = Array.isArray(p?.game_preferences) ? p.game_preferences : []
   } catch (e) {
     if (e.response?.status === 401) {
@@ -54,8 +57,11 @@ async function saveProgress(payload) {
   saving.value = true
   try {
     await api.patch('me/', payload)
-  } catch {
-    // Онбординг не критичен — если сервер временно недоступен, продолжаем локально
+    return true
+  } catch (e) {
+    console.error('[onboarding] saveProgress failed:', e)
+    toast.error('Не удалось сохранить шаг онбординга')
+    return false
   } finally {
     saving.value = false
   }
@@ -69,10 +75,13 @@ async function connectAccount() {
       platform: connectPlatform.value,
       external_id: connectExternalId.value,
     })
+    if (!await saveProgress({ onboarding_step: 1 })) return
     step.value = 2
-    await saveProgress({ onboarding_step: 1 })
+    if (authStore.user) authStore.user.onboarding_step = 1
   } catch (e) {
+    console.error('[onboarding] connectAccount failed:', e)
     connectErrors.value = e.response?.data || { detail: 'Не удалось подключить аккаунт' }
+    toast.error(connectErrors.value.detail || 'Ошибка подключения аккаунта')
   } finally {
     saving.value = false
   }
@@ -87,30 +96,40 @@ function toggleGame(game) {
 }
 
 async function savePreferences() {
-  step.value = 3
-  await saveProgress({
+  if (!await saveProgress({
     onboarding_step: 2,
     game_preferences: selectedGames.value,
-  })
+  })) return
+  step.value = 3
+  if (authStore.user) {
+    authStore.user.onboarding_step = 2
+    authStore.user.game_preferences = selectedGames.value
+  }
 }
 
 async function skipPreferences() {
-  step.value = 3
-  await saveProgress({
+  if (!await saveProgress({
     onboarding_step: 2,
     game_preferences: [],
-  })
+  })) return
+  step.value = 3
+  if (authStore.user) {
+    authStore.user.onboarding_step = 2
+    authStore.user.game_preferences = []
+  }
 }
 
 async function createPost() {
+  if (!await saveProgress({ onboarding_step: 4 })) return
   finished.value = true
-  await saveProgress({ onboarding_step: 3 })
+  if (authStore.user) authStore.user.onboarding_step = 4
   router.push({ name: 'lfg', query: { create: '1' } })
 }
 
 async function skipToLfg() {
+  if (!await saveProgress({ onboarding_step: 4 })) return
   finished.value = true
-  await saveProgress({ onboarding_step: 3 })
+  if (authStore.user) authStore.user.onboarding_step = 4
   router.push({ name: 'lfg', query: { onboarded: '1' } })
 }
 
@@ -132,7 +151,7 @@ onMounted(() => {
           v-for="i in 3"
           :key="i"
           class="onboarding-step"
-          :class="{ active: step.value === i, done: step.value > i }"
+          :class="{ active: step === i, done: step > i }"
         >
           <span class="step-number">{{ i }}</span>
           <span class="step-text">
@@ -142,7 +161,7 @@ onMounted(() => {
       </div>
 
       <!-- Шаг 1: Подключить аккаунт -->
-      <div v-if="step.value === 1" class="onboarding-step-content">
+      <div v-if="step === 1" class="onboarding-step-content">
         <p class="step-title">Шаг 1 из 3 — Подключи свой игровой аккаунт</p>
         <p class="step-desc">
           Это позволит показывать твою статистику и ранг в профиле и в заявках на поиск тиммейтов.
@@ -178,7 +197,7 @@ onMounted(() => {
       </div>
 
       <!-- Шаг 2: Предпочтения -->
-      <div v-if="step.value === 2" class="onboarding-step-content">
+      <div v-if="step === 2" class="onboarding-step-content">
         <p class="step-title">Шаг 2 из 3 — Какие игры ты предпочитаешь?</p>
         <p class="step-desc">Выбери игры, в которые играешь чаще всего. Это поможет показывать подходящие заявки.</p>
         <div class="games-grid">
@@ -200,7 +219,7 @@ onMounted(() => {
       </div>
 
       <!-- Шаг 3: Заявка или поиск -->
-      <div v-if="step.value === 3" class="onboarding-step-content">
+      <div v-if="step === 3" class="onboarding-step-content">
         <p class="step-title">Шаг 3 из 3 — Найди свою команду</p>
         <p class="step-desc">Создай свою заявку или посмотри существующие — так быстрее найти людей в пати.</p>
         <div class="step-actions">

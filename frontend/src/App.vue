@@ -15,14 +15,8 @@ onMounted(async () => {
 
   try {
     // токен из localStorage уже в store при создании
-    if (authStore.token) {
-      try {
-        await authStore.fetchMe()
-        chatStore.startPolling?.()
-      } catch (e) {
-        console.warn('fetchMe on boot failed', e)
-      }
-    }
+    await authStore.init()
+    if (authStore.user) chatStore.startPolling?.()
   } finally {
     bootstrapping.value = false
   }

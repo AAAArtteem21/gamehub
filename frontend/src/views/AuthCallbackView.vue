@@ -11,8 +11,9 @@ onMounted(async () => {
   sessionStorage.removeItem('post_login_redirect')
 
   try {
-    await authStore.fetchMe()
-    router.replace(back)
+    const user = await authStore.init()
+    if (user) router.replace(back)
+    else router.replace(authStore.token ? back : '/login')
   } catch {
     // токен есть — не на login, а на главную
     if (authStore.token) router.replace(back)
