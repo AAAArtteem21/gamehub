@@ -52,6 +52,15 @@ class MeView(generics.RetrieveUpdateAPIView):
         profile, _ = UserProfile.objects.get_or_create(user=self.request.user)
         return profile
 
+    def perform_update(self, serializer):
+        profile = serializer.instance
+        new_prefs = serializer.validated_data.get("game_preferences",)
+
+        if new_prefs is not None and profile.onboarding_step < 2:
+            profile.onboarding_step = 2
+
+        serializer.save()
+
 
 class LogoutView(APIView):
     permission_classes = [permissions.IsAuthenticated]

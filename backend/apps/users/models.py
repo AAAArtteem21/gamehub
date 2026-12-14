@@ -8,6 +8,14 @@ def _gen_ref_code():
 
 
 class UserProfile(models.Model):
+    ONBOARDING_CHOICES = [
+        (0, 'start'),
+        (1, 'account_connected'),
+        (2, 'preferences_saved'),
+        (3, 'lfg_created_or_found'),
+        (4, 'done'),
+    ]
+
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -17,7 +25,10 @@ class UserProfile(models.Model):
     steam_id = models.CharField(max_length=32, blank=True, null=True, unique=True)
     display_name = models.CharField(max_length=100, blank=True)
     bio = models.TextField(blank=True, max_length=300)
-
+    onboarding_step = models.PositiveSmallIntegerField(
+        choices=ONBOARDING_CHOICES, default=0, db_index=True
+    )
+    game_preferences = models.JSONField(default=list, blank=True)
     xp = models.PositiveIntegerField(default=0)
     level = models.PositiveIntegerField(default=1)
     boost_credits = models.PositiveIntegerField(default=0)
@@ -137,3 +148,11 @@ class AppLog(models.Model):
             models.Index(fields=["-created_at", "level"]),
             models.Index(fields=["source", "-created_at"]),
         ]
+
+
+class OnboardingEvent(models.Model):
+    event_type = models.CharField(max_length=50, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']

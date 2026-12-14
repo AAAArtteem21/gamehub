@@ -6,6 +6,7 @@ import LoginView from '../views/LoginView.vue'
 import AuthCallbackView from '../views/AuthCallbackView.vue'
 import ClanView from '../views/ClanView.vue'
 import ProfileView from '../views/ProfileView.vue'
+import OnboardingView from '../views/OnboardingView.vue'
 import { useAuthStore } from '../stores/auth'
 
 const router = createRouter({
@@ -21,6 +22,7 @@ const router = createRouter({
         { path: '', name: 'home', component: HomeView },
         { path: 'lfg', name: 'lfg', component: LFGFeedView },
         { path: 'lfg/:id', name: 'lfg-lobby', component: () => import('../views/LFGLobbyView.vue') },
+        { path: 'onboarding', name: 'onboarding', component: OnboardingView, meta: { requiresAuth: true } },
         { path: 'clans', name: 'clans', component: ClanView },
         { path: 'profile', name: 'profile', component: ProfileView, meta: { requiresAuth: true } },
         {
@@ -55,9 +57,20 @@ router.beforeEach(async (to) => {
     }
   }
 
+  if (
+    authStore.isAuthenticated &&
+    authStore.user &&
+    authStore.user.onboarding_step != null &&
+    authStore.user.onboarding_step < 4 &&
+    to.name !== 'onboarding'
+  ) {
+    return { name: 'onboarding' }
+  }
+
   if (to.meta.requiresAuth && !authStore.isAuthenticated) {
     authStore.requireAuth('Войди через Steam, чтобы открыть эту страницу.')
     return { name: 'home' }
   }
 })
+
 export default router
