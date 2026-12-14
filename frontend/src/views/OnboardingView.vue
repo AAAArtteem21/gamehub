@@ -71,6 +71,7 @@ async function connectAccount() {
     })
     step.value = 2
     await saveProgress({ onboarding_step: 1 })
+    if (authStore.user) authStore.user.onboarding_step = 1
   } catch (e) {
     connectErrors.value = e.response?.data || { detail: 'Не удалось подключить аккаунт' }
   } finally {
@@ -92,6 +93,10 @@ async function savePreferences() {
     onboarding_step: 2,
     game_preferences: selectedGames.value,
   })
+  if (authStore.user) {
+    authStore.user.onboarding_step = 2
+    authStore.user.game_preferences = selectedGames.value
+  }
 }
 
 async function skipPreferences() {
@@ -100,17 +105,23 @@ async function skipPreferences() {
     onboarding_step: 2,
     game_preferences: [],
   })
+  if (authStore.user) {
+    authStore.user.onboarding_step = 2
+    authStore.user.game_preferences = []
+  }
 }
 
 async function createPost() {
   finished.value = true
-  await saveProgress({ onboarding_step: 3 })
+  await saveProgress({ onboarding_step: 4 })
+  if (authStore.user) authStore.user.onboarding_step = 4
   router.push({ name: 'lfg', query: { create: '1' } })
 }
 
 async function skipToLfg() {
   finished.value = true
-  await saveProgress({ onboarding_step: 3 })
+  await saveProgress({ onboarding_step: 4 })
+  if (authStore.user) authStore.user.onboarding_step = 4
   router.push({ name: 'lfg', query: { onboarded: '1' } })
 }
 
