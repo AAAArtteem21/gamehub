@@ -12,7 +12,7 @@ async function submit() {
   submitting.value = true
   error.value = ''
   try {
-    await clansApi.join(inviteCode.value.trim())
+    await clansApi.join({ invite_code: inviteCode.value.trim() })
     emit('joined')
     emit('close')
   } catch (e) {

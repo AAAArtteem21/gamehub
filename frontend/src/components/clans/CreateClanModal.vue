@@ -10,7 +10,7 @@ const form = ref({
   name: '',
   description: '',
   is_open: true,
-  game: 'multigaming',
+  game: 'multi',
   max_members: '',
   min_playtime_hours: '',
   join_requirements: '',
@@ -22,8 +22,7 @@ const games = [
   { value: 'cs2', label: 'CS2 / Faceit' },
   { value: 'lol', label: 'League of Legends' },
   { value: 'deadlock', label: 'Deadlock' },
-  { value: 'multigaming', label: 'Мультигейминг' },
-  { value: 'other', label: 'Другое' },
+  { value: 'multi', label: 'Мультигейминг' },
 ]
 
 const logoFile = ref(null)
