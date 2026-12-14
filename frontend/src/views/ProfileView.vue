@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { profilesApi } from '../api/profiles'
 import { useAuthStore } from '../stores/auth'
 import api from '../api/axios'
@@ -28,6 +28,10 @@ const refBusy = ref(false)
 
 const weekly = ref(null)
 const weeklyGame = ref('all')
+
+const now = ref(Date.now())
+let freshnessTimer
+const SYNC_STALE_AFTER_MS = 3 * 60 * 60 * 1000
 
 const platformLabels = {
   steam: 'Steam',
@@ -173,6 +177,11 @@ function intensity(matches) {
   if (matches === 2) return 2
   if (matches <= 4) return 3
   return 4
+}
+
+function isSyncStale(account) {
+  const lastSyncedAt = Date.parse(account.last_synced_at || '')
+  return Number.isFinite(lastSyncedAt) && now.value - lastSyncedAt > SYNC_STALE_AFTER_MS
 }
 
 /** Цвет дня: win / loss / mix / none */
@@ -394,6 +403,13 @@ onMounted(() => {
   loadAccounts()
   loadProgress()
   loadWeekly()
+  freshnessTimer = window.setInterval(() => {
+    now.value = Date.now()
+  }, 60_000)
+})
+
+onUnmounted(() => {
+  window.clearInterval(freshnessTimer)
 })
 </script>
 
@@ -638,6 +654,15 @@ onMounted(() => {
       <div class="platforms-row">
         <div v-for="acc in accounts" :key="acc.id" class="platform-chip">
           <span class="platform-label">{{ platformLabels[acc.platform] || acc.platform }}</span>
+          <span
+            v-if="acc.last_synced_at"
+            class="sync-time"
+            :class="{ 'sync-time-stale': isSyncStale(acc) }"
+          >
+            {{ isSyncStale(acc) ? 'Возможно, устарело:' : 'Обновлено:' }}
+            {{ new Date(acc.last_synced_at).toLocaleString('ru-RU') }}
+          </span>
+          <span v-else class="sync-time">Ещё не синхронизировано</span>
           <span class="chip-nick" v-if="acc.nickname">{{ acc.nickname }}</span>
           <span class="verified-dot" :class="{ ok: acc.verified }"></span>
           <button
@@ -1418,6 +1443,15 @@ onMounted(() => {
   font-family: var(--font-mono);
 }
 .muted { color: var(--text-muted); }
+
+.sync-time {
+  color: var(--text-secondary);
+  font-size: 10px;
+}
+
+.sync-time-stale {
+  color: var(--warning);
+}
 
 .state-message {
   padding: 48px 20px;

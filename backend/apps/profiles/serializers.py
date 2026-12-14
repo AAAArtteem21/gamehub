@@ -1,4 +1,4 @@
-from datetime import date 
+from datetime import date
 from rest_framework import serializers
 from .models import GameAccount,DailySnapshot
 from .serivces import get_daily_playtime,build_display_stats
@@ -17,10 +17,10 @@ class DailySnapshotSerializer(serializers.ModelSerializer):
 
     def get_today_playtime_minutes(self,obj):
         return get_daily_playtime(obj.game_account,obj.appid,obj.date)
-    
+
     def get_is_estimated(self,obj):
         return obj.game_account.platform in ESTIMATED_PLATFORMS
-    
+
 
 class GameAccountSerializer(serializers.ModelSerializer):
     snapshots = serializers.SerializerMethodField()
@@ -32,9 +32,9 @@ class GameAccountSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'user', 'platform', 'external_id', 'nickname', 'avatar',
             'verified', 'created_at', 'snapshots', 'extra_stats',
-            'skill_rating', 'game_label', 'display_stats','summary',
+            'skill_rating', 'game_label', 'display_stats','summary','last_synced_at'
         ]
-        read_only_fields = ['user', 'verified', 'created_at', 'extra_stats', 'skill_rating', 'game_label']
+        read_only_fields = ['user', 'verified', 'created_at', 'extra_stats', 'skill_rating', 'game_label', 'last_synced_at']
 
     def get_display_stats(self, obj):
         return build_display_stats(obj.platform, obj.extra_stats)
@@ -55,7 +55,7 @@ class GameAccountSerializer(serializers.ModelSerializer):
                 rows.append(s)
         rows.sort(key=lambda s: s.playtime_forever or 0, reverse=True)
         return DailySnapshotSerializer(rows, many=True).data
-    
+
     def validate(self,attrs):
         platform = attrs.get('platform')
         external_id = attrs.get('external_id','').strip()
@@ -63,10 +63,10 @@ class GameAccountSerializer(serializers.ModelSerializer):
 
         if GameAccount.objects.filter(platform=platform,external_id=external_id).exists():
             raise serializers.ValidationError('Этот аккаунт уже подключен')
-        
+
         attrs['external_id'] = external_id
-        return attrs 
-    
+        return attrs
+
     def create(self, validated_data):
         user = self.context["request"].user
         platform = validated_data.get("platform")
