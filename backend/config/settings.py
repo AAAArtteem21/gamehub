@@ -2,6 +2,7 @@ from pathlib import Path
 from decouple import config
 import os
 import sentry_sdk
+from sentry_sdk.integrations.logging import LoggingIntegration
 
 
 
@@ -13,6 +14,7 @@ if os.environ.get("SENTRY_DSN"):
         environment=os.environ.get("ENV", "production"),
         traces_sample_rate=0.1,
         send_default_pii=False,
+        integrations=[LoggingIntegration(capture_sentry_logs=True)],
     )
 
 SECRET_KEY = config("SECRET_KEY")
