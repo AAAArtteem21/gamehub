@@ -1,21 +1,35 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import api from '../api/axios'
+import { profilesApi } from '../api/profiles'
 import { useAuthStore } from '../stores/auth'
 import { useRouter } from 'vue-router'
-import ConnectAccountModal from '../components/profiles/ConnectAccountModal.vue'
-import CreatePostModal from '../components/lfg/CreatePostModal.vue'
 import { GAMES } from '../constants/games'
 
 const router = useRouter()
 const authStore = useAuthStore()
 
 const step = ref(1)
-const showConnect = ref(false)
-const showCreate = ref(false)
 const selectedGames = ref([])
 const saving = ref(false)
 const finished = ref(false)
+
+// --- Шаг 1: форма подключения аккаунта ---
+const connectPlatform = ref('steam')
+const connectExternalId = ref('')
+const connectErrors = ref({})
+
+const platforms = [
+  { value: 'steam', label: 'Steam', hint: 'Steam ID64 (17 цифр)' },
+  { value: 'faceit', label: 'Faceit', hint: 'Player ID или никнейм' },
+  { value: 'opendota', label: 'OpenDota (Dota 2)', hint: 'Account ID (число)' },
+  { value: 'lol', label: 'League of Legends', hint: 'Ник#TAG (Riot ID)' },
+  { value: 'valorant', label: 'Valorant', hint: 'Ник#TAG (Riot ID)' },
+  { value: 'pubg', label: 'PUBG', hint: 'Ник в PUBG (Steam)' },
+  { value: 'roblox', label: 'Roblox', hint: 'Никнейм Roblox' },
+  { value: 'fortnite', label: 'Fortnite', hint: 'Никнейм Epic Games' },
+  { value: 'deadlock', label: 'Deadlock', hint: 'SteamID64 или account ID (число)' },
+]
 
 async function loadMe() {
   try {
@@ -47,10 +61,21 @@ async function saveProgress(payload) {
   }
 }
 
-async function onAccountCreated() {
-  showConnect.value = false
-  step.value = 2
-  await saveProgress({ onboarding_step: 1 })
+async function connectAccount() {
+  connectErrors.value = {}
+  saving.value = true
+  try {
+    await profilesApi.create({
+      platform: connectPlatform.value,
+      external_id: connectExternalId.value,
+    })
+    step.value = 2
+    await saveProgress({ onboarding_step: 1 })
+  } catch (e) {
+    connectErrors.value = e.response?.data || { detail: 'Не удалось подключить аккаунт' }
+  } finally {
+    saving.value = false
+  }
 }
 
 function toggleGame(game) {
@@ -78,20 +103,13 @@ async function skipPreferences() {
 }
 
 async function createPost() {
-  showCreate.value = true
-}
-
-async function onPostCreated() {
-  showCreate.value = false
   finished.value = true
-  step.value = 4
   await saveProgress({ onboarding_step: 3 })
-  setTimeout(() => router.push({ name: 'home' }), 800)
+  router.push({ name: 'lfg', query: { create: '1' } })
 }
 
 async function skipToLfg() {
   finished.value = true
-  step.value = 4
   await saveProgress({ onboarding_step: 3 })
   router.push({ name: 'lfg', query: { onboarded: '1' } })
 }
@@ -129,9 +147,31 @@ onMounted(() => {
         <p class="step-desc">
           Это позволит показывать твою статистику и ранг в профиле и в заявках на поиск тиммейтов.
         </p>
+
+        <div class="form-group">
+          <label class="form-label">Платформа</label>
+          <select v-model="connectPlatform" class="form-select">
+            <option v-for="p in platforms" :key="p.value" :value="p.value">{{ p.label }}</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">ID аккаунта</label>
+          <input
+            v-model="connectExternalId"
+            type="text"
+            class="form-input"
+            :placeholder="platforms.find((p) => p.value === connectPlatform)?.hint"
+          />
+          <span class="error" v-if="connectErrors.external_id">{{ connectErrors.external_id[0] }}</span>
+          <span class="error" v-if="connectErrors.platform">{{ connectErrors.platform[0] }}</span>
+        </div>
+
+        <span class="error" v-if="connectErrors.detail">{{ connectErrors.detail }}</span>
+
         <div class="step-actions">
-          <button type="button" class="btn-primary" @click="showConnect = true">
-            Подключить аккаунт
+          <button type="button" class="btn-primary" :disabled="saving" @click="connectAccount">
+            {{ saving ? 'Подключаем...' : 'Подключить аккаунт' }}
           </button>
         </div>
         <div class="step-hint">Можно подключить Steam, Faceit, Valorant, LoL и другие.</div>
@@ -173,17 +213,6 @@ onMounted(() => {
         </div>
       </div>
 
-      <ConnectAccountModal
-        v-if="showConnect"
-        @close="showConnect = false"
-        @created="onAccountCreated"
-      />
-
-      <CreatePostModal
-        v-if="showCreate"
-        @close="showCreate = false"
-        @created="onPostCreated"
-      />
     </div>
   </div>
 </template>
@@ -331,5 +360,40 @@ onMounted(() => {
 }
 .game-chip:hover {
   border-color: var(--accent);
+}
+
+/* Форма шага 1 */
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.form-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+.form-select,
+.form-input {
+  background: var(--bg-sunken);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-family: inherit;
+  width: 100%;
+  box-sizing: border-box;
+}
+.form-select:focus,
+.form-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.error {
+  color: var(--danger);
+  font-size: 12px;
+  margin-top: 4px;
 }
 </style>
