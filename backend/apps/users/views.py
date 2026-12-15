@@ -100,14 +100,15 @@ class PlayerSearchView(APIView):
 
     def get(self, request):
         User = get_user_model()
-        q = (request.query_params.get("q") or "").strip()
-        if len(q) < 1:
+        q = (request.query_params.get("q") or "").strip().lstrip("@")
+        if not q:
             return Response([])
 
         qs = (
             User.objects.filter(
                 Q(username__icontains=q)
                 | Q(profile__display_name__icontains=q)
+                | Q(profile__handle__iexact=q)
             )
             .select_related("profile")
             .distinct()[:8]
@@ -119,6 +120,7 @@ class PlayerSearchView(APIView):
             data.append({
                 "id": u.id,
                 "username": u.username,
+                "handle": profile.handle if profile else None,
                 "display_name": (
                     profile.display_name
                     if profile and getattr(profile, "display_name", None)
