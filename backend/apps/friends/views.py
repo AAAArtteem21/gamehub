@@ -4,6 +4,7 @@ from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.db import IntegrityError, transaction
+from channels.layers import get_channel_layer
 
 from apps.users.display import user_public_name
 from .models import UserPresence, Friendship, FriendRequest, Acquaintance, PlayStatus
@@ -39,6 +40,22 @@ class MyPresenceView(APIView):
         p.game = ser.validated_data.get("game") or ""
         p.save(update_fields=["status", "note", "game", "updated_at"])
         request.user._state.fields_cache["presence"] = p
+
+        channel_layer = get_channel_layer()
+        if channel_layer:
+            from asgiref.sync import async_to_sync
+            async_to_sync(channel_layer.group_send)(
+                "presence_global",
+                {
+                    "type": "presence_update",
+                    "user_id": request.user.id,
+                    "status": p.status,
+                    "note": p.note,
+                    "game": p.game,
+                    "updated_at": p.updated_at.isoformat() if p.updated_at else None,
+                },
+            )
+
         return Response(_presence_payload(request.user))
 
 
@@ -279,3 +296,17 @@ class FriendshipStatusView(APIView):
         if inc:
             return Response({"relation": "incoming", "request_id": inc.id})
         return Response({"relation": "none"})
+
+
+class OnlineUsersView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from django.db.models import Q
+        qs = (
+            User.objects.exclude(id=request.user.id)
+            .filter(presence__status__in=[PlayStatus.FREE, PlayStatus.LFG, PlayStatus.RANKED])
+            .select_related("profile", "presence")
+            .order_by("-presence__updated_at")[:50]
+        )
+        return Response([user_card(u) for u in qs])
