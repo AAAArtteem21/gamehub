@@ -111,7 +111,7 @@ function handleSearch() {
 
 watch(searchQuery, (val) => {
   clearTimeout(searchTimer)
-  const q = val.trim()
+  const q = val.trim().replace(/^@/, '')
   if (q.length < 1) {
     suggestions.value = []
     suggestOpen.value = false
@@ -221,7 +221,7 @@ onUnmounted(() => {
           </div>
           <div class="suggest-text">
             <span class="suggest-name">{{ u.display_name }}</span>
-            <span class="suggest-user">@{{ u.username }}</span>
+            <span class="suggest-user">@{{ u.handle || u.username }}</span>
           </div>
         </button>
       </div>

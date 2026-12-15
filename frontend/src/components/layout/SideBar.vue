@@ -8,6 +8,7 @@ import IconShield from '../icons/IconShield.vue'
 import IconTarget from '../icons/IconTarget.vue'
 import { useToast } from '../../composables/useToast'
 import { useAuthStore } from '../../stores/auth'
+import OnlineUsers from '../profiles/OnlineUsers.vue'
 
 const auth = useAuthStore()
 const toast = useToast()
@@ -259,6 +260,8 @@ watch(() => auth.isAuthenticated, (v) => (v ? loadPersonal() : resetPersonal()))
         <span class="widget-value">{{ favorites.length }}</span>
       </div>
     </div>
+
+    <OnlineUsers v-if="auth.isAuthenticated" :max-users="15" :compact="true" />
   </aside>
 </template>
 

@@ -25,6 +25,12 @@ const openMatchGame = ref(null)
 const progress = ref(null)
 const refCodeInput = ref('')
 const refBusy = ref(false)
+const handleDraft = ref('')
+const handleBusy = ref(false)
+const handleError = ref('')
+const profileTags = computed(() => progress.value?.tags || [])
+const hasAdminTag = computed(() => profileTags.value.some((tag) => String(tag).toLowerCase() === 'admin'))
+const visibleProfileTags = computed(() => profileTags.value.filter((tag) => String(tag).toLowerCase() !== 'admin'))
 
 const weekly = ref(null)
 const weeklyGame = ref('all')
@@ -251,8 +257,34 @@ async function loadProgress() {
   try {
     const res = await api.get('me/progress/')
     progress.value = res.data
+    handleDraft.value = res.data.handle || authStore.user?.handle || ''
   } catch {
     progress.value = null
+  }
+}
+
+async function saveHandle() {
+  const handle = handleDraft.value.trim().replace(/^@/, '')
+  handleError.value = ''
+
+  if (!/^[A-Za-z0-9_]{3,24}$/.test(handle)) {
+    handleError.value = 'От 3 до 24 символов: латинские буквы, цифры и _'
+    return
+  }
+
+  handleBusy.value = true
+  try {
+    const res = await api.patch('me/', { handle })
+    handleDraft.value = res.data.handle || handle
+    progress.value = { ...progress.value, handle: handleDraft.value }
+    if (authStore.user) authStore.user.handle = handleDraft.value
+    toast.success('Юзернейм сохранён')
+  } catch (e) {
+    handleError.value = e.response?.data?.handle?.[0]
+      || e.response?.data?.detail
+      || 'Не удалось сохранить юзернейм'
+  } finally {
+    handleBusy.value = false
   }
 }
 
@@ -423,7 +455,13 @@ onUnmounted(() => {
           :style="authStore.user?.avatar_url ? { backgroundImage: `url(${authStore.user.avatar_url})` } : {}"
         ></div>
         <div class="header-main">
-          <h1>{{ authStore.user?.display_name || authStore.user?.username }}</h1>
+          <div class="profile-name-row">
+            <h1>{{ authStore.user?.display_name || authStore.user?.username }}</h1>
+            <span
+              v-if="hasAdminTag"
+              class="admin-badge"
+            >admin</span>
+          </div>
           <p class="steam-id" v-if="authStore.user?.steam_id">
             Steam ID: {{ authStore.user.steam_id }}
           </p>
@@ -436,8 +474,34 @@ onUnmounted(() => {
                 {{ progress.xp_into_level ?? 0 }}/{{ progress.xp_per_level ?? 100 }} XP
               </span>
             </div>
+            <form class="gh-handle-card" @submit.prevent="saveHandle">
+              <div class="gh-handle-copy">
+                <span class="gh-handle-label">Твой юзернейм</span>
+                <span class="gh-handle-hint">По нему тебя смогут найти</span>
+              </div>
+              <label class="gh-handle-input">
+                <span>@</span>
+                <input
+                  v-model="handleDraft"
+                  type="text"
+                  maxlength="25"
+                  autocomplete="off"
+                  placeholder="yourname"
+                  aria-label="Юзернейм GameEyes"
+                  @input="handleError = ''"
+                />
+              </label>
+              <button class="btn-handle-save" type="submit" :disabled="handleBusy">
+                {{ handleBusy ? 'Сохраняю…' : 'Сохранить' }}
+              </button>
+              <span v-if="handleError" class="gh-handle-error">{{ handleError }}</span>
+            </form>
             <div class="gh-meta">
-              <span class="gh-tag" v-for="t in (progress.tags || [])" :key="t">{{ t }}</span>
+              <span
+                class="gh-tag"
+                v-for="t in visibleProfileTags"
+                :key="t"
+              >{{ t }}</span>
               <span class="gh-boost" v-if="progress.boost_credits">
                 Бусты: {{ progress.boost_credits }}
               </span>
@@ -816,10 +880,24 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 .header-main { min-width: 0; flex: 1; }
+.profile-name-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
 .hero h1 {
   margin: 0 0 4px;
   font-size: 20px;
   font-weight: 600;
+}
+.admin-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border: 1px solid rgba(255, 75, 75, 0.3);
+  border-radius: 999px;
+  background: rgba(255, 55, 55, 0.12);
+  color: #ff7373;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 .steam-id {
   margin: 0;
@@ -870,6 +948,55 @@ onUnmounted(() => {
   font-family: var(--font-mono);
 }
 .gh-meta { display: flex; gap: 6px; flex-wrap: wrap; }
+.gh-handle-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  max-width: 520px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--bg-card-hover), var(--bg-sunken));
+}
+.gh-handle-copy { display: flex; flex-direction: column; gap: 2px; min-width: 128px; }
+.gh-handle-label { color: var(--text-primary); font-size: 12px; font-weight: 700; }
+.gh-handle-hint { color: var(--text-muted); font-size: 10px; }
+.gh-handle-input {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 150px;
+  padding: 0 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-primary);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 700;
+}
+.gh-handle-input:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-dim); }
+.gh-handle-input input {
+  width: 125px;
+  padding: 9px 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: 600 13px var(--font-mono);
+}
+.btn-handle-save {
+  padding: 8px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent-dim);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.btn-handle-save:disabled { cursor: wait; opacity: 0.6; }
+.gh-handle-error { flex-basis: 100%; color: var(--danger); font-size: 11px; }
 .gh-tag,
 .gh-boost {
   font-size: 10px;

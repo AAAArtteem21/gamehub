@@ -13,6 +13,9 @@ const router = useRouter()
 const authStore = useAuthStore()
 
 const profile = ref(null)
+const profileTags = computed(() => profile.value?.progress?.tags || [])
+const isAdminProfile = computed(() => profileTags.value.some((tag) => String(tag).toLowerCase() === 'admin'))
+const publicProfileTags = computed(() => profileTags.value.filter((tag) => String(tag).toLowerCase() !== 'admin'))
 const loading = ref(true)
 const error = ref(null)
 const activeTab = ref(null)
@@ -457,7 +460,14 @@ watch(() => route.params.id, load)
             </span>
           </div>
           <div class="header-main">
-            <h1>{{ profile.display_name || profile.username }}</h1>
+            <div class="public-name-row">
+              <h1>{{ profile.display_name || profile.username }}</h1>
+              <span
+                v-if="isAdminProfile"
+                class="admin-badge"
+              >admin</span>
+            </div>
+            <p v-if="profile.handle" class="public-handle">@{{ profile.handle }}</p>
             <p class="steam-id" v-if="profile.steam_id">Steam ID: {{ profile.steam_id }}</p>
             <p class="views-count" v-if="profile.views_count !== undefined">
               {{ profile.views_count }} просмотров
@@ -472,8 +482,8 @@ watch(() => route.params.id, load)
                   {{ profile.progress.xp_into_level ?? 0 }}/{{ profile.progress.xp_per_level ?? 100 }} XP
                 </span>
               </div>
-              <div class="gh-meta" v-if="profile.progress.tags?.length">
-                <span class="gh-tag" v-for="t in profile.progress.tags" :key="t">{{ t }}</span>
+              <div class="gh-meta" v-if="publicProfileTags.length">
+                <span class="gh-tag" v-for="t in publicProfileTags" :key="t">{{ t }}</span>
               </div>
             </div>
             <div class="gh-block" v-else>
@@ -867,6 +877,22 @@ watch(() => route.params.id, load)
   font-family: var(--font-mono);
 }
 .gh-meta { display: flex; gap: 6px; flex-wrap: wrap; }
+.public-name-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.public-name-row h1 { margin: 0; }
+.admin-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border: 1px solid rgba(255, 75, 75, 0.3);
+  border-radius: 999px;
+  background: rgba(255, 55, 55, 0.12);
+  color: #ff7373;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.public-handle { margin: 3px 0 7px; color: var(--accent); font: 600 12px var(--font-mono); }
 .gh-tag {
   font-size: 10px;
   font-weight: 600;
