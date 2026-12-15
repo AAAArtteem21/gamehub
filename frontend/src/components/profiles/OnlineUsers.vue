@@ -1,8 +1,8 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import { usePresence, STATUS_LABELS, PRESENCE_STATUS } from '../composables/usePresence'
-import { useAuthStore } from '../stores/auth'
+import { usePresence, STATUS_LABELS, PRESENCE_STATUS } from '../../composables/usePresence'
+import { useAuthStore } from '../../stores/auth'
 
 const props = defineProps({
   maxUsers: { type: Number, default: 10 },
