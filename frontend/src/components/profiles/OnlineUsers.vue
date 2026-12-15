@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import { usePresence, STATUS_LABELS, STATUS_COLORS, PRESENCE_STATUS } from '../composables/usePresence'
+import { usePresence, STATUS_LABELS, PRESENCE_STATUS } from '../composables/usePresence'
 import { useAuthStore } from '../stores/auth'
 
 const props = defineProps({
@@ -21,7 +21,6 @@ const {
 
 const authStore = useAuthStore()
 const statusFilter = ref('all')
-const statusOpen = ref(false)
 const myStatusOpen = ref(false)
 
 const filteredUsers = computed(() => {
@@ -45,10 +44,6 @@ const totalOnline = computed(() =>
   statusCounts.value.free + statusCounts.value.lfg + statusCounts.value.ranked
 )
 
-function getStatusColor(status) {
-  return STATUS_COLORS[status] || STATUS_COLORS.offline
-}
-
 function getStatusLabel(status) {
   return STATUS_LABELS[status] || status
 }
@@ -70,12 +65,6 @@ async function changeMyStatus(status) {
   if (!authStore.isAuthenticated) return
   myStatusOpen.value = false
   await updatePresence(status)
-}
-
-async function changeMyStatusWithNote(status, note, game) {
-  if (!authStore.isAuthenticated) return
-  myStatusOpen.value = false
-  await updatePresence(status, note, game)
 }
 
 onMounted(async () => {
