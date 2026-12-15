@@ -24,6 +24,13 @@ class UserProfile(models.Model):
     avatar_url = models.URLField(blank=True, null=True)
     steam_id = models.CharField(max_length=32, blank=True, null=True, unique=True)
     display_name = models.CharField(max_length=100, blank=True)
+    handle = models.CharField(
+        max_length=24,
+        unique=True,
+        null=True,
+        blank=True,
+        default=None,
+    )
     bio = models.TextField(blank=True, max_length=300)
     onboarding_step = models.PositiveSmallIntegerField(
         choices=ONBOARDING_CHOICES, default=0, db_index=True
