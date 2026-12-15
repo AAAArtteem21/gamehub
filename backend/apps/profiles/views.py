@@ -1,8 +1,8 @@
 from django.shortcuts import render
 from django.core.cache import cache
-from rest_framework import viewsets,permissions,status 
-from rest_framework.decorators import action 
-from rest_framework.response import Response 
+from rest_framework import viewsets,permissions,status
+from rest_framework.decorators import action
+from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -34,7 +34,7 @@ class GameAccountViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         return (GameAccount.objects.filter(user=self.request.user).prefetch_related('snapshots').order_by('-created_at'))
-    
+
     def list(self, request, *args, **kwargs):
         cache_key = _list_cache_key(request.user.id)
 
@@ -52,7 +52,7 @@ class GameAccountViewSet(viewsets.ModelViewSet):
         )
 
         return response
-        
+
     def create(self, request, *args, **kwargs):
         platform = request.data.get("platform")
         external_id = (request.data.get("external_id") or "").strip()
@@ -138,12 +138,12 @@ class GameAccountViewSet(viewsets.ModelViewSet):
 
         cache.delete(_list_cache_key(request.user.id))
         return response
-    
+
     def destroy(self, request, *args, **kwargs):
         response = super().destroy(request,*args,**kwargs)
         cache.delete(_list_cache_key(request.user.id))
-        return response 
-    
+        return response
+
     @action(detail=True, methods=["post"])
     def sync(self, request, pk=None):
         account = self.get_object()
@@ -180,12 +180,12 @@ class GameAccountViewSet(viewsets.ModelViewSet):
         if status_data.get("status") == "done":
             return Response({**status_data, "account": self.get_serializer(account).data})
         return Response(status_data)
-    
+
     @action(detail=True,methods=['get'])
     def summary(self,request,pk=None):
         account = self.get_object()
         return Response(get_account_summary(account))
-    
+
 class LeaderboardView(APIView):
     permission_classes = [permissions.AllowAny]
 
@@ -302,6 +302,7 @@ class PublicProfileView(APIView):
         return Response({
             "id": target.id,
             "username": user_public_name(target),
+            "handle": profile.handle if profile else None,
             "display_name": display_name or user_public_name(target),
             "avatar_url": avatar_url,
             "steam_id": getattr(profile, "steam_id", None) if profile else None,
@@ -489,7 +490,7 @@ class WorldLeaderboardView(APIView):
 
             cache.set("world_leaderboard_cs2", data, timeout=6 * 60 * 60)
             return Response(data)
-        
+
         if game == "valorant":
             cached = cache.get("world_leaderboard_valorant")
             if cached:
@@ -1288,7 +1289,7 @@ class GuestProfileView(APIView):
             "display_stats": build_display_stats("faceit", extra),
         })
 
-    
+
 
     def _related_games_for_steam32(self, steam32: str, current: str = "dota2"):
         """Чипы других игр для guest (Dota / Deadlock / Faceit / GH)."""
@@ -2177,4 +2178,3 @@ class RecentMatchesFeedView(APIView):
             "matches": all_matches[:8],
             "available_platforms": [{"value": p, "label": l or p} for p, l in available_platforms],
         })
-  

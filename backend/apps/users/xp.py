@@ -57,6 +57,7 @@ def progress_payload(profile: UserProfile) -> dict:
     return {
         "xp": xp,
         "level": level,
+        "handle": profile.handle or "",
         "xp_into_level": into,
         "xp_per_level": XP_PER_LEVEL,
         "pct": min(100, round(into / XP_PER_LEVEL * 100)) if XP_PER_LEVEL else 0,
