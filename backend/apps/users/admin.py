@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 
-from .models import UserProfile, ProfileView, Notification, AppLog
+from .models import UserProfile, ProfileView, Notification, AppLog, OnboardingEvent
 from .xp import add_xp
 
 User = get_user_model()
@@ -18,6 +18,7 @@ class UserProfileInline(admin.StackedInline):
         (None, {
             "fields": (
                 "display_name",
+                "handle",
                 "avatar_url",
                 "steam_id",
                 "bio",
@@ -49,9 +50,16 @@ except admin.sites.NotRegistered:
 @admin.register(User)
 class UserAdmin(DjangoUserAdmin):
     inlines = [UserProfileInline]
-    list_display = ("id", "username", "email", "is_staff", "is_active", "date_joined")
+    list_display = ("id", "username", "handle", "email", "is_staff", "is_active", "date_joined")
     list_filter = ("is_staff", "is_active", "is_superuser")
-    search_fields = ("username", "email")
+    search_fields = ("username", "email", "profile__handle")
+
+    def handle(self, obj):
+        profile = getattr(obj, "profile", None)
+        return profile.handle if profile else None
+
+    handle.short_description = "Handle"
+    handle.admin_order_field = "profile__handle"
 
 
 @admin.register(UserProfile)
@@ -60,6 +68,7 @@ class UserProfileAdmin(admin.ModelAdmin):
         "id",
         "user",
         "display_name",
+        "handle",
         "level",
         "xp",
         "boost_credits",
@@ -72,6 +81,7 @@ class UserProfileAdmin(admin.ModelAdmin):
     search_fields = (
         "user__username",
         "display_name",
+        "handle",
         "steam_id",
         "referral_code",
     )
@@ -148,3 +158,12 @@ class AppLogAdmin(admin.ModelAdmin):
     @admin.display(description="message")
     def msg_short(self, obj):
         return (obj.message or "")[:70]
+
+
+@admin.register(OnboardingEvent)
+class OnboardingEventAdmin(admin.ModelAdmin):
+    list_display = ("id", "event_type", "created_at")
+    list_filter = ("event_type", "created_at")
+    search_fields = ("event_type",)
+    date_hierarchy = "created_at"
+    ordering = ("-created_at",)
