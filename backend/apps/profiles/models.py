@@ -40,6 +40,16 @@ class GameAccount(models.Model):
                 name="uniq_gameaccount_user_platform",
             ),
         ]
+        indexes = [
+            models.Index(
+                fields=["game_label", "-skill_rating"],
+                name="ga_leaderboard_idx",
+            ),
+            models.Index(
+                fields=["platform", "game_label", "-skill_rating"],
+                name="ga_leaderboard_platform_idx",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.user} — {self.platform}"
