@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Clan, ClanMembership
+from .models import Clan, ClanMembership, ClanBan, ClanModerationLog
 
 
 try:
@@ -23,6 +23,24 @@ class ClanMembershipAdmin(admin.ModelAdmin):
     list_filter = ("role",)
     search_fields = ("clan__name", "user__username")
     raw_id_fields = ("clan", "user")
+
+
+@admin.register(ClanBan)
+class ClanBanAdmin(admin.ModelAdmin):
+    list_display = ("id", "clan", "user", "banned_by", "reason", "created_at")
+    list_filter = ("created_at",)
+    search_fields = ("clan__name", "user__username", "reason")
+    raw_id_fields = ("clan", "user", "banned_by")
+
+
+@admin.register(ClanModerationLog)
+class ClanModerationLogAdmin(admin.ModelAdmin):
+    list_display = ("id", "clan", "action", "actor", "target", "reason", "created_at")
+    list_filter = ("action", "created_at")
+    search_fields = ("clan__name", "actor__username", "target__username", "reason")
+    raw_id_fields = ("clan", "actor", "target")
+    date_hierarchy = "created_at"
+    ordering = ("-created_at",)
 
 
 if ClanActivity is not None:
