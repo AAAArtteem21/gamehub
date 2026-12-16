@@ -1,4 +1,5 @@
 from rest_framework import permissions, status
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -106,6 +107,11 @@ class CreateDotaAnalysisView(APIView):
                 )
             return Response(MatchAnalysisSerializer(analysis).data)
 
+        except ValidationError as e:
+            return Response(
+                {"detail": e.detail if hasattr(e, "detail") else str(e)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         except Exception as e:
             import traceback
 
@@ -326,6 +332,11 @@ class CreateFaceitAnalysisView(APIView):
                 )
             return Response(MatchAnalysisSerializer(analysis).data)
 
+        except ValidationError as e:
+            return Response(
+                {"detail": e.detail if hasattr(e, "detail") else str(e)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         except Exception as e:
             import traceback
 
