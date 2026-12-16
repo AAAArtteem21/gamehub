@@ -41,6 +41,11 @@ const router = createRouter({
           component: () => import('../views/CompareView.vue'),
           meta: { requiresAuth: true },
         },
+        {
+          path: 'leaderboard',
+          name: 'leaderboard',
+          component: () => import('../views/LeaderboardPage.vue'),
+        },
       ],
     },
   ],

@@ -416,6 +416,7 @@ onMounted(() => {
               <h3>Мировой лидерборд</h3>
               <p class="lb-caption">Топ 10 открытых лиг</p>
             </div>
+            <RouterLink to="/leaderboard" class="link-all">Весь список →</RouterLink>
           </div>
           <div class="game-tabs">
             <button

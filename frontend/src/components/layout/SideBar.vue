@@ -6,6 +6,7 @@ import IconHome from '../icons/IconHome.vue'
 import IconSword from '../icons/IconSword.vue'
 import IconShield from '../icons/IconShield.vue'
 import IconTarget from '../icons/IconTarget.vue'
+import IconTrophy from '../icons/IconTrophy.vue'
 import { useToast } from '../../composables/useToast'
 import { useAuthStore } from '../../stores/auth'
 import OnlineUsers from '../profiles/OnlineUsers.vue'
@@ -19,6 +20,7 @@ const navItems = [
   { name: 'Дашборд', path: '/', icon: IconHome },
   { name: 'Поиск тиммейтов', path: '/lfg', icon: IconSword },
   { name: 'Кланы', path: '/clans', icon: IconShield },
+  { name: 'Лидерборд', path: '/leaderboard', icon: IconTrophy },
   { name: 'Профиль', path: '/profile', icon: IconTarget },
 ]
 
