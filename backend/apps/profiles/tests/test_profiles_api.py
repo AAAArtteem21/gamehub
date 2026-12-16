@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.utils import timezone
 from rest_framework.test import APITestCase, APIClient
 from datetime import date, timedelta
@@ -214,17 +215,37 @@ class GameAccountViewSetTests(APITestCase):
 
 class LeaderboardTests(APITestCase):
     def setUp(self):
+        cache.clear()
         self.user = _make_user("lb_user")
         self.client = APIClient()
         self.client.force_authenticate(self.user)
 
-    def test_leaderboard_endpoint(self):
-        GameAccount.objects.create(
-            user=self.user,
+    def _add_account(
+        self,
+        username,
+        external_id,
+        *,
+        rating=1500,
+        game_label="CS2",
+        extra_stats=None,
+        verified=True,
+    ):
+        user = _make_user(username)
+        return GameAccount.objects.create(
+            user=user,
             platform="steam",
-            external_id="lb1",
-            verified=True,
-            skill_rating=1500,
+            external_id=external_id,
+            verified=verified,
+            skill_rating=rating,
+            game_label=game_label,
+            extra_stats=extra_stats if extra_stats is not None else {"matches": 10, "winrate": 50},
+        )
+
+    def test_leaderboard_endpoint(self):
+        self._add_account(
+            "lb_one",
+            "lb1",
+            rating=1500,
             game_label="CS2",
             extra_stats={"matches": 50, "winrate": 60},
         )
@@ -234,16 +255,64 @@ class LeaderboardTests(APITestCase):
         )
         self.assertIsNotNone(r, "leaderboard URL не найден")
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertIsInstance(r.data, list)
+        self.assertIn("items", r.data)
+        self.assertIn("total", r.data)
+        self.assertEqual(r.data["total"], 1)
+        self.assertEqual(len(r.data["items"]), 1)
+        item = r.data["items"][0]
+        self.assertEqual(item["username"], "lb_one")
+        self.assertEqual(item["skill_rating"], 1500)
+        self.assertEqual(item["matches"], 50)
+        self.assertEqual(item["winrate"], 60)
 
     def test_leaderboard_filter_by_game(self):
-        r, path = _get(
-            self.client,
-            ["/api/leaderboard/?game=CS2"],
-        )
-        if r is None:
-            self.skipTest("leaderboard URL не найден")
+        self._add_account("lb_cs2", "lb_cs2", rating=2000, game_label="CS2")
+        self._add_account("lb_dota", "lb_dota", rating=3000, game_label="Dota 2")
+
+        r = self.client.get("/api/leaderboard/?game=cs2")
         self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data["total"], 1)
+        self.assertEqual([i["username"] for i in r.data["items"]], ["lb_cs2"])
+
+    def test_leaderboard_pagination_and_null_rating_last(self):
+        self._add_account("lb_high", "lb_high", rating=3000)
+        self._add_account("lb_null", "lb_null", rating=None)
+        self._add_account("lb_mid", "lb_mid", rating=2000)
+        self._add_account("lb_low", "lb_low", rating=1000)
+
+        r1 = self.client.get("/api/leaderboard/?limit=2&page=1")
+        self.assertEqual(r1.status_code, 200)
+        self.assertEqual(r1.data["total"], 4)
+        self.assertEqual([i["username"] for i in r1.data["items"]], ["lb_high", "lb_mid"])
+
+        r2 = self.client.get("/api/leaderboard/?limit=2&page=2")
+        self.assertEqual(r2.status_code, 200)
+        self.assertEqual(r2.data["total"], 4)
+        self.assertEqual([i["username"] for i in r2.data["items"]], ["lb_low", "lb_null"])
+
+    def test_leaderboard_filters_unverified_and_missing_stats(self):
+        self._add_account("lb_ok", "lb_ok", rating=1200)
+        self._add_account("lb_unverified", "lb_unverified", rating=5000, verified=False)
+        unverified_stats_user = _make_user("lb_no_stats")
+        GameAccount.objects.create(
+            user=unverified_stats_user,
+            platform="steam",
+            external_id="lb_no_stats",
+            verified=True,
+            skill_rating=4000,
+            game_label="CS2",
+            extra_stats=None,
+        )
+
+        r = self.client.get("/api/leaderboard/")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data["total"], 1)
+        self.assertEqual([i["username"] for i in r.data["items"]], ["lb_ok"])
+
+    def test_leaderboard_invalid_pagination_returns_400(self):
+        for query in ("page=0", "page=abc", "limit=0", "limit=abc"):
+            r = self.client.get(f"/api/leaderboard/?{query}")
+            self.assertEqual(r.status_code, 400, query)
 
 
 class PublicProfileTests(APITestCase):

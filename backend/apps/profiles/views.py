@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import F
 import logging
 from .related import (
     related_games_for_steam32,
@@ -189,20 +190,53 @@ class GameAccountViewSet(viewsets.ModelViewSet):
 class LeaderboardView(APIView):
     permission_classes = [permissions.AllowAny]
 
+    DEFAULT_LIMIT = 20
+    MAX_LIMIT = 100
+    CACHE_TIMEOUT = 60 * 5
+
+    @staticmethod
+    def _parse_int(raw, default):
+        if raw in (None, ""):
+            return default
+        try:
+            return int(raw)
+        except (TypeError, ValueError):
+            return None
+
     def get(self, request):
-        game = request.query_params.get("game")
-        qs = GameAccount.objects.filter(verified=True).exclude(extra_stats__isnull=True).select_related("user")
+        game = (request.query_params.get("game") or "").strip()
+
+        page = self._parse_int(request.query_params.get("page"), 1)
+        if page is None or page < 1:
+            return Response(
+                {"detail": "Параметр page должен быть целым числом >= 1"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        limit = self._parse_int(request.query_params.get("limit"), self.DEFAULT_LIMIT)
+        if limit is None or limit < 1:
+            return Response(
+                {"detail": "Параметр limit должен быть целым числом >= 1"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        limit = min(limit, self.MAX_LIMIT)
+
+        cache_key = f"leaderboard:{(game or 'all').lower()}:{page}:{limit}"
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return Response(cached)
+
+        qs = GameAccount.objects.filter(verified=True).exclude(extra_stats__isnull=True)
         if game:
             qs = qs.filter(game_label__iexact=game)
 
-        accounts = list(qs)
+        total = qs.count()
 
-        def sort_key(acc):
-            stats = acc.extra_stats or {}
-            return acc.skill_rating or stats.get("total_matches", 0) or stats.get("matches", 0) or 0
-
-        accounts.sort(key=sort_key, reverse=True)
-        accounts = accounts[:10]
+        offset = (page - 1) * limit
+        accounts = (
+            qs.select_related("user", "user__profile")
+            .order_by(F("skill_rating").desc(nulls_last=True), "-id")[offset:offset + limit]
+        )
 
         data = []
         for acc in accounts:
@@ -217,7 +251,12 @@ class LeaderboardView(APIView):
                 "matches": matches,
                 "winrate": winrate,
             })
-        return Response(data)
+
+        payload = {"items": data, "total": total}
+        cache.set(cache_key, payload, timeout=self.CACHE_TIMEOUT)
+
+        return Response(payload)
+
 class PublicProfileView(APIView):
     """GET /api/players/<user_id>/ — публичный профиль (как свой, без приватных действий)."""
     permission_classes = [permissions.IsAuthenticated]
@@ -448,6 +487,8 @@ class WorldLeaderboardView(APIView):
             data = [{
                 "external_id": e.get("summonerId"),
                 "name": e.get("summonerName", "?"),
+                "subtitle": f"{e.get('wins', 0)}W · {e.get('losses', 0)}L",
+                "value": f"{e.get('leaguePoints', 0)} LP",
                 "lp": e.get("leaguePoints"),
                 "wins": e.get("wins"),
                 "losses": e.get("losses"),
