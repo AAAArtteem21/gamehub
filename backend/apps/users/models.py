@@ -105,6 +105,7 @@ class Notification(models.Model):
         SYSTEM = "system", "System"
         REFERRAL = "referral", "Referral"
         LEVEL_UP = "level_up", "Level up"
+        MODERATION = "moderation", "Moderation"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

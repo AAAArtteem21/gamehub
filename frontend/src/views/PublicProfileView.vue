@@ -7,6 +7,7 @@ import UniversalStatsCard from '../components/profiles/UniversalStatsCard.vue'
 import MatchParticipantsModal from '../components/profiles/MatchParticipantsModal.vue'
 import ValorantMatchModal from '../components/profiles/ValorantMatchModal.vue'
 import AddFriendButton from '../components/friends/AddFriendButton.vue'
+import ReportButton from '../components/moderation/ReportButton.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -498,6 +499,12 @@ watch(() => route.params.id, load)
               <AddFriendButton
                 v-if="authStore.isAuthenticated"
                 :user-id="route.params.id"
+              />
+              <ReportButton
+                v-if="authStore.isAuthenticated"
+                target-type="user"
+                :target-id="route.params.id"
+                :target-label="profile.display_name || profile.username || ''"
               />
             </div>
             <div class="header-actions" v-else>
