@@ -6,6 +6,7 @@ import CreateClanModal from '../components/clans/CreateClanModal.vue'
 import JoinClanModal from '../components/clans/JoinClanModal.vue'
 import ClanDashboardTable from '../components/clans/ClanDashboardTable.vue'
 import ClanIcon from '../components/clans/ClanIcon.vue'
+import ReportButton from '../components/moderation/ReportButton.vue'
 import { useAuthStore } from '../stores/auth'
 import { useToast } from '../composables/useToast'
 
@@ -542,6 +543,12 @@ onMounted(() => {
                 >
                   Активность →
                 </button>
+                <ReportButton
+                  v-if="String(clan.owner) !== String(auth.user?.id || '')"
+                  target-type="clan"
+                  :target-id="clan.id"
+                  :target-label="clan.name"
+                />
               </div>
             </div>
           </div>
