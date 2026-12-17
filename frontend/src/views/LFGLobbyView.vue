@@ -217,8 +217,9 @@ onMounted(load)
     </div>
 
     <template v-else-if="post.is_author">
+      <div class="lobby-grid">
       <!-- Новые заявки -->
-      <section class="panel">
+      <section class="panel apps-panel">
         <header class="panel-head">
           <div>
             <h2>
@@ -334,6 +335,7 @@ onMounted(load)
         </div>
       </section>
 
+      <aside class="lobby-side">
       <!-- Принятые -->
       <section class="panel team-panel">
         <header class="panel-head">
@@ -433,6 +435,8 @@ onMounted(load)
           </RouterLink>
         </div>
       </details>
+      </aside>
+      </div>
     </template>
 
     <div v-else class="hint">
@@ -446,7 +450,21 @@ onMounted(load)
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-width: 920px;
+  width: 100%;
+  max-width: none;
+}
+.lobby-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(320px, 30%, 440px);
+  gap: 16px;
+  align-items: start;
+  width: 100%;
+}
+.lobby-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
 }
 
 /* ===== Шапка ===== */
@@ -1046,6 +1064,9 @@ a.name:hover { color: var(--accent); }
 }
 
 /* ===== Адаптив ===== */
+@media (max-width: 1100px) {
+  .lobby-grid { grid-template-columns: 1fr; }
+}
 @media (max-width: 700px) {
   .lobby-hero { padding: 16px; gap: 12px; }
   .lobby-hero h1 { font-size: 20px; }
