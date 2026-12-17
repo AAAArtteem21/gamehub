@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     "apps.clans",
     "apps.friends",
     "apps.match_analysis",
+    "apps.moderation",
 ]
 
 MIDDLEWARE = [
